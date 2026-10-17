@@ -18,33 +18,36 @@ export async function submitSchoolCandidate(userId: string, schoolNameInput: str
   }
   const database = getDatabase();
   await ensureDefaultSemester("custom");
-  await saveUserCustomSchedule(userId, rows);
-  await database
-    .update(users)
-    .set({ scheduleId: "custom", updatedAt: new Date() })
-    .where(eq(users.id, userId));
-  const [existing] = await database
-    .select({ id: schoolSubmissions.id })
-    .from(schoolSubmissions)
-    .where(and(
-      eq(schoolSubmissions.userId, userId),
-      eq(schoolSubmissions.schoolName, schoolName),
-      eq(schoolSubmissions.status, "pending"),
-    ))
-    .limit(1);
-  if (existing) {
-    await database
-      .update(schoolSubmissions)
-      .set({ scheduleRows: rows, updatedAt: new Date() })
-      .where(eq(schoolSubmissions.id, existing.id));
-    return { submissionId: existing.id, updated: true };
-  }
-  const [created] = await database
-    .insert(schoolSubmissions)
-    .values({ userId, schoolName, scheduleRows: rows })
-    .returning({ id: schoolSubmissions.id });
-  if (!created) throw new Error("Failed to create school submission");
-  return { submissionId: created.id, updated: false };
+  // 「保存自定义网格 → 切换学校 → 候选池 upsert」必须原子：任一步失败不留半状态（T1.5）
+  return database.transaction(async (tx) => {
+    await saveUserCustomSchedule(userId, rows, tx);
+    await tx
+      .update(users)
+      .set({ scheduleId: "custom", updatedAt: new Date() })
+      .where(eq(users.id, userId));
+    const [existing] = await tx
+      .select({ id: schoolSubmissions.id })
+      .from(schoolSubmissions)
+      .where(and(
+        eq(schoolSubmissions.userId, userId),
+        eq(schoolSubmissions.schoolName, schoolName),
+        eq(schoolSubmissions.status, "pending"),
+      ))
+      .limit(1);
+    if (existing) {
+      await tx
+        .update(schoolSubmissions)
+        .set({ scheduleRows: rows, updatedAt: new Date() })
+        .where(eq(schoolSubmissions.id, existing.id));
+      return { submissionId: existing.id, updated: true };
+    }
+    const [created] = await tx
+      .insert(schoolSubmissions)
+      .values({ userId, schoolName, scheduleRows: rows })
+      .returning({ id: schoolSubmissions.id });
+    if (!created) throw new Error("Failed to create school submission");
+    return { submissionId: created.id, updated: false };
+  });
 }
 
 export async function listSchoolSubmissions() {

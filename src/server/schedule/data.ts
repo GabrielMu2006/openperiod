@@ -139,7 +139,7 @@ export async function createCourse(userId: string, input: CourseInput) {
   const semester = await ensureUserSemester(userId);
   for (const meeting of input.meetings) assertWeeksInSemester(meeting.weeks, semester.weekCount);
   await assertPeriodsWithinSchedule(userId, semester, input.meetings);
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const [course] = await tx.insert(courses).values({
       userId, semesterId: semester.id, name: input.name,
       instructor: input.instructor || null, location: input.location || null,
@@ -149,8 +149,11 @@ export async function createCourse(userId: string, input: CourseInput) {
       courseId: course.id, weekday: weekdayNumber[meeting.weekday],
       startPeriod: meeting.startPeriod, endPeriod: meeting.endPeriod, weeks: meeting.weeks,
     })));
+    await tx.delete(semesterConfirmations)
+      .where(and(eq(semesterConfirmations.userId, userId), eq(semesterConfirmations.semesterId, semester.id)));
     return { id: course.id };
   });
+  return result;
 }
 
 export async function updateCourse(userId: string, courseId: string, input: CourseInput) {
@@ -249,13 +252,18 @@ export async function createBusyBlock(userId: string, input: BusyInput) {
   const semester = await ensureUserSemester(userId);
   assertWeeksInSemester(input.weeks, semester.weekCount);
   await assertPeriodsWithinSchedule(userId, semester, [input]);
-  const [block] = await getDatabase().insert(busyBlocks).values({
-    userId, semesterId: semester.id, kind: input.kind, title: input.title || null,
-    weekday: weekdayNumber[input.weekday], startPeriod: input.startPeriod,
-    endPeriod: input.endPeriod, weeks: input.weeks,
-  }).returning({ id: busyBlocks.id });
-  if (!block) throw new Error("Failed to create busy block");
-  return block;
+  return getDatabase().transaction(async (tx) => {
+    const [block] = await tx.insert(busyBlocks).values({
+      userId, semesterId: semester.id, kind: input.kind, title: input.title || null,
+      weekday: weekdayNumber[input.weekday], startPeriod: input.startPeriod,
+      endPeriod: input.endPeriod, weeks: input.weeks,
+    }).returning({ id: busyBlocks.id });
+    if (!block) throw new Error("Failed to create busy block");
+    // 新忙碌出现即撤销「本学期无课」确认（T1.5）
+    await tx.delete(semesterConfirmations)
+      .where(and(eq(semesterConfirmations.userId, userId), eq(semesterConfirmations.semesterId, semester.id)));
+    return block;
+  });
 }
 
 export async function updateBusyBlock(userId: string, busyId: string, input: BusyInput) {

@@ -33,11 +33,14 @@ export async function POST(request: Request) {
       return Response.json({ ok: true, submission: result });
     }
     await ensureDefaultSemester("custom");
-    await saveUserCustomSchedule(user.id, rows);
-    await getDatabase()
-      .update(users)
-      .set({ scheduleId: "custom", updatedAt: new Date() })
-      .where(eq(users.id, user.id));
+    // 保存网格与切换学校放进同一事务：不留「网格已变、账号还在旧学校」的半状态（T1.5）
+    await getDatabase().transaction(async (tx) => {
+      await saveUserCustomSchedule(user.id, rows, tx);
+      await tx
+        .update(users)
+        .set({ scheduleId: "custom", updatedAt: new Date() })
+        .where(eq(users.id, user.id));
+    });
     return Response.json({ ok: true });
   } catch (error) {
     return errorResponse(error);

@@ -76,8 +76,15 @@ async function createDefaultSemester(
 // 自定义作息（SCH-01）：网格按用户 + 学年/学期隔离存储在 custom_schedules，
 // 不再写共享的 school='custom' 学期行；该学期行仅作为课程数据的挂载容器。
 // 预览阶段不得调用本函数——只有确认导入后才落库。
-export async function saveUserCustomSchedule(userId: string, rows: { start: string; end: string }[]) {
-  await getDatabase()
+// executor 可传入事务客户端，供「保存网格 + 切换学校」等多步写入共用一个事务（T1.5）。
+type DbExecutor = Pick<ReturnType<typeof getDatabase>, "insert">;
+
+export async function saveUserCustomSchedule(
+  userId: string,
+  rows: { start: string; end: string }[],
+  executor?: DbExecutor,
+) {
+  await (executor ?? getDatabase())
     .insert(customSchedules)
     .values({ userId, academicYear: DEFAULT_SEMESTER.academicYear, semester: DEFAULT_SEMESTER.semester, scheduleRows: rows })
     .onConflictDoUpdate({

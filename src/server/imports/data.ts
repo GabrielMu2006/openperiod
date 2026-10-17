@@ -4,7 +4,7 @@ import type { ImportCourseDraft, ImportPreviewPayload, ImportSnapshotPayload } f
 import { IMPORT_SNAPSHOT_TTL_MS } from "@/src/domain/import";
 import type { Weekday } from "@/src/domain/schedule";
 import { getDatabase } from "@/src/server/db";
-import { courseExceptions, courseMeetings, courses, customSchedules, importPreviews, importSnapshots, semesters, users } from "@/src/server/db/schema";
+import { courseExceptions, courseMeetings, courses, customSchedules, importPreviews, importSnapshots, semesterConfirmations, semesters, users } from "@/src/server/db/schema";
 import { HttpError } from "@/src/server/http";
 import { getEffectiveUserSemester, getUserSemesterSetting } from "@/src/server/semesters/data";
 
@@ -114,6 +114,11 @@ export async function confirmImport(userId: string, previewId: string, drafts: I
           weeks: [...new Set(meeting.weeks)].sort((a, b) => a - b),
         })),
       );
+    }
+    // 导入了课程就不再「本学期无课」：撤销旧确认，避免 API 语义残留（T1.5）；空导入不撤销
+    if (drafts.length) {
+      await tx.delete(semesterConfirmations)
+        .where(and(eq(semesterConfirmations.userId, userId), eq(semesterConfirmations.semesterId, preview.semesterId)));
     }
     return { snapshotId: savedSnapshotId, targetScheduleId };
   });
