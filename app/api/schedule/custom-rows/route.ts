@@ -5,7 +5,7 @@ import { errorResponse } from "@/src/server/http";
 import { getDatabase } from "@/src/server/db";
 import { users } from "@/src/server/db/schema";
 import { validateCustomRows } from "@/src/config/school-schedules";
-import { ensureDefaultSemester, saveUserCustomSchedule } from "@/src/server/semesters/data";
+import { assertCustomSemesterEditable, ensureDefaultSemester, saveUserCustomSchedule } from "@/src/server/semesters/data";
 import { submitSchoolCandidate } from "@/src/server/school-submissions/data";
 
 export const runtime = "nodejs";
@@ -28,6 +28,8 @@ export async function POST(request: Request) {
     const rows = parsed.data.rows.map((row) => ({ start: row.start.trim(), end: row.end.trim() }));
     const verdict = validateCustomRows(rows);
     if (!verdict.ok) return Response.json({ error: verdict.message }, { status: 400 });
+    // D3 / T3.3：自定义学期下已有课程/忙碌时拒绝改作息（不静默重解释旧数据）
+    await assertCustomSemesterEditable(user.id);
     if (parsed.data.schoolName) {
       const result = await submitSchoolCandidate(user.id, parsed.data.schoolName, rows);
       return Response.json({ ok: true, submission: result });

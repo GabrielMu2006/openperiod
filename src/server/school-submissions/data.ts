@@ -4,7 +4,7 @@ import { getScheduleById } from "@/src/config/school-schedules";
 import { DEFAULT_SEMESTER } from "@/src/config/semester";
 import { getDatabase } from "@/src/server/db";
 import { busyBlocks, courses, schoolSubmissions, semesterConfirmations, users } from "@/src/server/db/schema";
-import { ensureDefaultSemester, saveUserCustomSchedule } from "@/src/server/semesters/data";
+import { ensureDefaultSemester, assertCustomSemesterEditable, saveUserCustomSchedule } from "@/src/server/semesters/data";
 import { HttpError } from "@/src/server/http";
 
 export const SCHOOL_NAME_MAX = 40;
@@ -18,6 +18,8 @@ export async function submitSchoolCandidate(userId: string, schoolNameInput: str
   }
   const database = getDatabase();
   await ensureDefaultSemester("custom");
+  // D3 / T3.3：已有课程/忙碌时不允许覆盖自定义网格（不静默重解释旧数据）
+  await assertCustomSemesterEditable(userId);
   // 「保存自定义网格 → 切换学校 → 候选池 upsert」必须原子：任一步失败不留半状态（T1.5）
   return database.transaction(async (tx) => {
     await saveUserCustomSchedule(userId, rows, tx);

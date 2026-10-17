@@ -29,7 +29,7 @@ Excel / AI -> 预览与校验 -> 事务确认 -> 课程、时段、恢复点
 ### 学校、学期与作息
 
 - `users.scheduleId` 表示用户当前查看／导入的学校作息，也决定其新建群组绑定的学校学期。
-- 注册表当前包含 109 个学校／校区／季节作息预设；另有 `custom`。自定义作息按“用户＋学年＋学期”保存在 `custom_schedules`，用户之间隔离。
+- 注册表当前包含 109 个学校／校区／季节作息预设；另有 `custom`。自定义作息按“用户＋学年＋学期”保存在 `custom_schedules`，用户之间隔离；自定义学期下已有课程/忙碌时修改作息返回 409 拒绝（D3），旧数据可在「我的课表 → 历史学期」只读查看。
 - 学期行按“学校键＋学年＋学期名”区分，包含开学日、周数和时区。共同空闲按每位成员自己的学校学期换算教学周。
 - 当前默认仍是 `2026–2027 秋季学期`；读路径只在缺行时创建默认学期，不覆盖运维设置。更新开学日、周数和时区必须走维护脚本。
 
@@ -83,6 +83,7 @@ Schema 位于 [`src/server/db/schema.ts`](./src/server/db/schema.ts)，迁移位
 | 导入 | `POST /api/import/restore` | 恢复本人 7 天内的导入前快照 |
 | 导入 | `GET /api/import/template` | 按学校作息生成标准 Excel 模板 |
 | 课表 | `GET /api/schedule` | 读取当前学校学期的课程、忙碌和状态 |
+| 课表 | `GET /api/schedule/history` | 历史学期/学校只读视图（D3）：按学校/学期分组返回本人全部课程与忙碌 |
 | 课表 | `PUT /api/schedule/confirm-empty` | 确认或撤销“本学期无课” |
 | 课表 | `POST /api/courses`、`PUT/DELETE /api/courses/:courseId` | 课程与时段编辑 |
 | 课表 | `PUT /api/course-meetings/:meetingId/skip` | 批量替换该时段的“不去”周次 |

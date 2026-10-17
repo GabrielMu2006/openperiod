@@ -5,6 +5,7 @@ import { PKU_SCHEDULE, getScheduleById } from "@/src/config/school-schedules";
 import type { MemberScheduleState } from "@/src/domain/schedule";
 import { getDatabase } from "@/src/server/db";
 import { busyBlocks, courses, customSchedules, semesterConfirmations, semesters, userSemesterSettings } from "@/src/server/db/schema";
+import { HttpError } from "@/src/server/http";
 
 // 读路径专用：学期存在就原样返回，不存在才按默认配置创建，绝不覆盖已有配置。
 // 修改开学日/周数请走 applySemesterConfig（独立维护流程），不要在这里加更新逻辑。
@@ -109,6 +110,25 @@ export async function getUserCustomRows(
     ))
     .limit(1);
   return row?.rows ?? null;
+}
+
+// D3 / U3（T3.3）：自定义学期下已有课程或忙碌时，保存新作息会静默改变旧数据的含义，
+// 一律拒绝（409）。历史数据通过「我的课表 → 历史学期」只读查看。
+export async function assertCustomSemesterEditable(userId: string) {
+  const customSemester = await ensureDefaultSemester("custom");
+  const db = getDatabase();
+  const [course] = await db.select({ id: courses.id }).from(courses)
+    .where(and(eq(courses.userId, userId), eq(courses.semesterId, customSemester.id)))
+    .limit(1);
+  if (course) {
+    throw new HttpError(409, "你的自定义学期下已有课程，修改作息会改变这些课程的含义。请先删除该学期的课程（或等待作息版本化），再修改作息。");
+  }
+  const [busy] = await db.select({ id: busyBlocks.id }).from(busyBlocks)
+    .where(and(eq(busyBlocks.userId, userId), eq(busyBlocks.semesterId, customSemester.id)))
+    .limit(1);
+  if (busy) {
+    throw new HttpError(409, "你的自定义学期下已有私人忙碌，修改作息会改变它们的含义。请先删除对应忙碌，再修改作息。");
+  }
 }
 
 export interface SemesterConfigPatch {

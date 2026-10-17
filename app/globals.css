@@ -1177,3 +1177,24 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .feedback-notice small { color: var(--text-tertiary); font-size: 11.5px; }
 .feedback-notice p { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--text-primary); }
 .feedback-admin-reply { color: var(--brand-800); background: var(--brand-050); border-radius: 8px; padding: 6px 10px; font-size: 12.5px; }
+
+/* 历史学期 / 学校（D3 / T3.2） */
+.history-panel { margin: 18px 0 0; border: 1px solid var(--border, #e3e0d8); border-radius: 14px; padding: 10px 16px; }
+.history-panel summary { cursor: pointer; font-weight: 600; }
+.history-panel .history-note { color: var(--text-tertiary, #8a8779); font-size: 12px; margin: 8px 0; }
+.history-panel .history-status { color: var(--text-tertiary, #8a8779); }
+.history-entry { border-top: 1px dashed var(--border, #e3e0d8); padding: 10px 0; }
+.history-entry h3 { margin: 0 0 4px; font-size: 14px; }
+.history-entry p { margin: 0 0 6px; font-size: 12px; color: var(--text-tertiary, #8a8779); }
+.history-entry ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; }
+.history-entry li span { display: block; color: var(--text-tertiary, #8a8779); font-size: 12px; }
+
+/* 群组时间轴设置（D1 / T2.4） */
+.group-time-axis { border-top: 1px dashed var(--border, #e3e0d8); margin-top: 14px; padding-top: 12px; }
+.group-time-axis h3 { margin: 0 0 4px; font-size: 14px; }
+.group-time-axis .axis-note { font-size: 12px; color: var(--text-tertiary, #8a8779); margin: 0 0 10px; }
+.group-time-axis .axis-grid { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.group-time-axis .axis-grid label { display: grid; gap: 4px; font-size: 12px; }
+.group-time-axis .axis-row { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 6px; }
+.group-time-axis .axis-rows > button { margin-top: 4px; }
+.group-time-axis .axis-preview { font-size: 13px; margin: 8px 0; }

@@ -7,7 +7,7 @@ import { AppShell } from "@/components/app-shell";
 import { useDialogBehavior } from "@/components/dialog-behavior";
 import { LoadingState } from "@/components/loading-state";
 import { WEEKDAYS, type Weekday } from "@/src/domain/schedule";
-import { buildEndOptions, buildPeriodOptions, getScheduleForSemester, schedulePeriodCount } from "@/src/config/school-schedules";
+import { buildEndOptions, buildPeriodOptions, getScheduleById, getScheduleForSemester, schedulePeriodCount } from "@/src/config/school-schedules";
 import { ThemedSelect } from "@/components/themed-select";
 import { localId } from "@/src/config/local-id";
 import { PeriodFields, periodModeTabs, type PeriodMode } from "@/components/period-mode-fields";
@@ -132,6 +132,19 @@ export function MySchedule() {
   const [dayIndex, setDayIndex] = useState<number | null>(null);
   const loadRequestRef = useRef(0);
   const mySchedule = schedule?.semester.schedule ?? getScheduleForSemester(schedule?.semester);
+  // D3（T3.2）：历史学期/学校只读视图，展开时懒加载
+  interface HistoryEntry {
+    semesterId: string;
+    school: string;
+    academicYear: string;
+    semester: string;
+    startDate: string;
+    weekCount: number;
+    current: boolean;
+    courses: { id: string; name: string; location: string; meetings: { weekday: Weekday; startPeriod: number; endPeriod: number; weeks: number[] }[] }[];
+    busyBlocks: { id: string; kind: "ONE_TIME" | "RECURRING"; title: string; weekday: Weekday; startPeriod: number; endPeriod: number; weeks: number[] }[];
+  }
+  const [history, setHistory] = useState<HistoryEntry[] | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
   const [showInfoBanner, setShowInfoBanner] = useState(false);
   const infoRef = useDialogBehavior(infoOpen, () => setInfoOpen(false), false);
@@ -311,6 +324,21 @@ export function MySchedule() {
     }
   }
 
+  // 历史学期（D3 / T3.2）：展开时懒加载一次，只读
+  async function loadHistory() {
+    if (history !== null) return;
+    try {
+      const response = await fetch("/api/schedule/history");
+      const body = await response.json() as { semesters?: HistoryEntry[]; error?: string };
+      if (!response.ok) throw new Error(body.error ?? "无法读取历史学期");
+      setHistory(body.semesters ?? []);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "无法读取历史学期");
+    }
+  }
+
+  const historySchoolLabel = (key: string) => (key === "custom" ? "自定义作息" : getScheduleById(key).school);
+
   return (
     <AppShell active="schedule">
       <div className="schedule-page">
@@ -378,6 +406,18 @@ export function MySchedule() {
           </>}
           {infoOpen && mySchedule && <div className="detail-backdrop" role="presentation" onMouseDown={() => setInfoOpen(false)}><section ref={infoRef} tabIndex={-1} className="schedule-editor info-editor" role="dialog" aria-modal="true" aria-labelledby="schedule-info-title" onMouseDown={(event) => event.stopPropagation()}><header><div><p className="eyebrow">SCHEDULE INFO</p><h2 id="schedule-info-title">{mySchedule.school}作息（{mySchedule.rows.length} 节）</h2></div><button type="button" className="icon-button" aria-label="关闭" onClick={() => setInfoOpen(false)}><X className="ui-icon" weight="bold" /></button></header><div className="editor-body"><table className="info-period-table"><thead><tr><th>节次</th><th>时间</th></tr></thead><tbody>{mySchedule.rows.map((row, index) => <tr key={index}><td>{row.label ?? "第 " + (index + 1) + " 节"}</td><td>{row.start} – {row.end}</td></tr>)}</tbody></table><SemesterSettingsForm compact /><p className="admin-note">手动添加课程/忙碌时，这里的节次号与上表一一对应。如果时间与你们学校的实际作息不符，请告诉我们。</p><div className="feedback-meta"><button type="button" onClick={() => { window.dispatchEvent(new CustomEvent("op:open-feedback")); setInfoOpen(false); }}>有问题，去反馈</button><button type="button" className="link-button" onClick={() => setInfoOpen(false)}>关闭</button></div></div></section></div>}
       <div className="my-schedule-legend"><span><i className="course" />课程</span><span><i className="busy" />私人忙碌</span><span><i className="skipped" />本周不去</span><small>私人忙碌标题与 Skip 状态不会对其他成员公开。</small></div>
+        <details className="history-panel" onToggle={(event) => { if ((event.target as HTMLDetailsElement).open) void loadHistory(); }}>
+          <summary>历史学期 / 学校（只读）</summary>
+          <p className="history-note">换过学校或学期后，旧课表会原样保留在这里，不会被改动；修改作息也不会重新解释这些数据。</p>
+          {history === null ? <p className="history-status">正在加载…</p>
+            : history.length === 0 ? <p className="history-status">还没有历史数据。</p>
+              : history.map((entry) => <section className="history-entry" key={entry.semesterId}>
+                <h3>{historySchoolLabel(entry.school)}{entry.current ? "（当前学期）" : ""}</h3>
+                <p>{entry.academicYear} {entry.semester} · 开学 {entry.startDate} · 共 {entry.weekCount} 周</p>
+                {entry.courses.length > 0 && <ul>{entry.courses.map((course) => <li key={course.id}><strong>{course.name}</strong>{course.location ? <span> · {course.location}</span> : null}<span>{course.meetings.map((meeting) => `周${dayLabels[meeting.weekday]} 第${meeting.startPeriod}–${meeting.endPeriod}节 ${weeksDescription(meeting.weeks)}`).join("；")}</span></li>)}</ul>}
+                {entry.busyBlocks.length > 0 && <ul>{entry.busyBlocks.map((block) => <li key={block.id}>{block.title || "私人忙碌"} · 周{dayLabels[block.weekday]} 第{block.startPeriod}–{block.endPeriod}节 {weeksDescription(block.weeks)}</li>)}</ul>}
+              </section>)}
+        </details>
         </div> : !error && <div className="preview-loading"><LoadingState label="正在读取个人课表…" /></div>}
       </div>
       {selection?.type === "course" && schedule && <CourseEditor selection={selection} week={schedule.week} semesterWeekCount={schedule.semester.weekCount} semesterStartDate={schedule.semester.startDate} scheduleInfo={schedule.semester.schedule} busyBlocks={schedule.busyBlocks} onClose={() => setSelection(null)} onSaved={refreshAndClose} onError={setError} onSkipChange={handleSkipChange} onBatchSkip={handleBatchSkip} />}
