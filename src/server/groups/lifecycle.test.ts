@@ -182,15 +182,23 @@ describe("GROUP-01 群组生命周期", () => {
     expect(await database.select().from(schema.groupMembers).where(eq(schema.groupMembers.groupId, group.id))).toHaveLength(1);
   });
 
-  it("自定义作息不一致时拒绝转让，避免群组时间轴被静默改变", async () => {
+  it("自定义作息不一致也能转让；群组时间轴在转让前后保持不变（D1 / T2.5，改写自旧 409 限制）", async () => {
     const group = await makeGroup("自定义作息群", "CUSTOM01", { custom: true });
     await database.insert(schema.customSchedules).values([
       { userId: OWNER, academicYear: "2026–2027", semester: "秋季学期", scheduleRows: [{ start: "08:00", end: "08:50" }] },
       { userId: CUSTOM_MEMBER, academicYear: "2026–2027", semester: "秋季学期", scheduleRows: [{ start: "09:00", end: "09:50" }] },
     ]);
+    const before = (await database.select().from(schema.groups).where(eq(schema.groups.id, group.id)))[0];
 
-    await expect(transferGroupOwnership(OWNER, group.id, CUSTOM_MEMBER)).rejects.toMatchObject({ status: 409 });
-    const [storedGroup] = await database.select().from(schema.groups).where(eq(schema.groups.id, group.id));
-    expect(storedGroup.ownerId).toBe(OWNER);
+    // D1：时间轴归群组所有，作息不同不再阻止转让
+    await transferGroupOwnership(OWNER, group.id, CUSTOM_MEMBER);
+    const [after] = await database.select().from(schema.groups).where(eq(schema.groups.id, group.id));
+    expect(after.ownerId).toBe(CUSTOM_MEMBER);
+    // 时间轴字段逐项不变：start_date / week_count / timezone / schedule_snapshot / semesterId
+    expect(after.startDate).toBe(before.startDate);
+    expect(after.weekCount).toBe(before.weekCount);
+    expect(after.timezone).toBe(before.timezone);
+    expect(after.scheduleSnapshot).toEqual(before.scheduleSnapshot);
+    expect(after.semesterId).toBe(before.semesterId);
   });
 });

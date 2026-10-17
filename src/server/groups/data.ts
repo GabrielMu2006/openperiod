@@ -7,7 +7,6 @@ import { getTeachingWeek } from "@/src/config/semester";
 import { scheduleFromSemester } from "@/src/config/school-schedules";
 import { getDatabase } from "@/src/server/db";
 import {
-  customSchedules,
   groupMembers,
   groupPrivacyOverrides,
   groups,
@@ -15,8 +14,10 @@ import {
   userSemesterSettings,
   users,
 } from "@/src/server/db/schema";
+import type { GroupSnapshot } from "@/src/server/db/schema";
 import { HttpError } from "@/src/server/http";
-import { ensureDefaultSemester, getUserCustomRows, getUserSemesterSetting, summarizeMemberSchedules } from "@/src/server/semesters/data";
+import { ensureDefaultSemester, getEffectiveUserSemester, getUserCustomRows, summarizeMemberSchedules } from "@/src/server/semesters/data";
+import { resolveGroupAxis } from "@/src/server/groups/time-axis";
 
 function isUniqueViolation(error: unknown) {
   return Boolean(error && typeof error === "object" && "code" in error && error.code === "23505");
@@ -40,6 +41,10 @@ export async function listGroupsForUser(userId: string, options: { includeArchiv
       timezone: semesters.timezone,
       scheduleId: semesters.scheduleId,
       customSchedule: semesters.customSchedule,
+      axisStartDate: groups.startDate,
+      axisWeekCount: groups.weekCount,
+      axisTimezone: groups.timezone,
+      axisSnapshot: groups.scheduleSnapshot,
       privacyLevel: groupPrivacyOverrides.privacyLevel,
     })
     .from(groupMembers)
@@ -57,7 +62,7 @@ export async function listGroupsForUser(userId: string, options: { includeArchiv
       options.includeArchived ? undefined : isNull(groups.archivedAt),
     ));
 
-  // 群组学期视图跟随群主的开学日/周数覆盖（USER-SEM），与共同空闲页的群视图保持一致
+  // 群组列表查询里仍保留群主覆盖作为「历史群组（列为空）」的 fallback（D1 / ADR 0001）
   const ownerOverrides = new Map(
     (
       await db
@@ -94,13 +99,36 @@ export async function listGroupsForUser(userId: string, options: { includeArchiv
         group.academicYear,
         group.semester,
       );
-      // 自定义群组的网格跟随群主自己的作息（SCH-01）；历史共享列仅作兜底
-      const customRows = group.scheduleId === "custom"
-        ? await getUserCustomRows(group.ownerId, group.academicYear, group.semester) ?? group.customSchedule
-        : null;
-      const ownerOverride = ownerOverrides.get(group.ownerId);
-      const effectiveStartDate = ownerOverride?.startDate ?? group.startDate;
-      const effectiveWeekCount = ownerOverride?.weekCount ?? group.weekCount;
+      // D1：群组自有时间轴优先；列为空的历史群组回落群主覆盖 → 学期行（仅一个版本）
+      const ownerOverride = ownerOverrides.get(group.ownerId) ?? null;
+      const axis = resolveGroupAxis(
+        {
+          startDate: group.axisStartDate,
+          weekCount: group.axisWeekCount,
+          timezone: group.axisTimezone,
+          snapshot: group.axisSnapshot,
+        },
+        { startDate: group.startDate, weekCount: group.weekCount, timezone: group.timezone },
+        ownerOverride,
+      );
+      // 作息行：快照优先（冻结的行是权威网格，保留预设身份只替换行）；
+      // 无快照按旧行为（custom 群取群主当前行/学期遗留列）
+      const snapshotRows = axis.snapshot?.rows?.length ? axis.snapshot : null;
+      const customRows = snapshotRows
+        ? null
+        : group.scheduleId === "custom"
+          ? await getUserCustomRows(group.ownerId, group.academicYear, group.semester) ?? group.customSchedule
+          : null;
+      const schedule = snapshotRows
+        ? {
+            ...scheduleFromSemester({ scheduleId: group.scheduleId, customSchedule: null }),
+            rows: snapshotRows.rows.map((row, index) => ({
+              period: index + 1, start: row.start, end: row.end, ...(row.label ? { label: row.label } : {}),
+            })),
+          }
+        : scheduleFromSemester({ scheduleId: group.scheduleId, customSchedule: customRows });
+      const effectiveStartDate = axis.startDate;
+      const effectiveWeekCount = axis.weekCount;
 
       return {
         id: group.id,
@@ -116,9 +144,9 @@ export async function listGroupsForUser(userId: string, options: { includeArchiv
           semester: group.semester,
           startDate: effectiveStartDate,
           weekCount: effectiveWeekCount,
-          timezone: group.timezone,
+          timezone: axis.timezone,
           scheduleId: group.scheduleId,
-          schedule: scheduleFromSemester({ scheduleId: group.scheduleId, customSchedule: customRows }),
+          schedule,
           currentWeek: getTeachingWeek({
             id: group.semesterId,
             school: group.school,
@@ -126,7 +154,7 @@ export async function listGroupsForUser(userId: string, options: { includeArchiv
             semester: group.semester,
             startDate: effectiveStartDate,
             weekCount: effectiveWeekCount,
-            timezone: group.timezone,
+            timezone: axis.timezone,
           }),
         },
         members: members.map((member) => {
@@ -144,20 +172,41 @@ export async function listGroupsForUser(userId: string, options: { includeArchiv
 }
 
 export async function createGroup(userId: string, name: string, privacyLevel: PrivacyLevel | null) {
-  // 群组挂到群主学校的学期上，节次网格随群主学校的作息预设
+  // 群组挂到群主学校的学期上；D1：时间轴在创建时从创建者当前生效设置复制一份（ADR 0001）
   const [owner] = await getDatabase()
     .select({ scheduleId: users.scheduleId })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
-  const semester = await ensureDefaultSemester(owner?.scheduleId);
+  const effective = await getEffectiveUserSemester(userId, owner?.scheduleId);
+  const customRows = owner?.scheduleId === "custom"
+    ? await getUserCustomRows(userId, effective.academicYear, effective.semester)
+    : null;
+  // 作息快照：custom 群主还没填网格时不冻结（留空回落群主当前行，向导完成后自然生效），
+  // 其余情况冻结创建者当前作息行
+  const snapshot: GroupSnapshot | null = owner?.scheduleId === "custom" && !customRows?.length
+    ? null
+    : {
+        scheduleId: owner?.scheduleId ?? null,
+        rows: scheduleFromSemester({ scheduleId: owner?.scheduleId, customSchedule: customRows }).rows
+          .map((row) => ({ start: row.start, end: row.end, ...(row.label ? { label: row.label } : {}) })),
+      };
 
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
       return await getDatabase().transaction(async (tx) => {
         const [group] = await tx
           .insert(groups)
-          .values({ name, inviteCode: generateInviteCode(), ownerId: userId, semesterId: semester.id })
+          .values({
+            name,
+            inviteCode: generateInviteCode(),
+            ownerId: userId,
+            semesterId: effective.id,
+            startDate: effective.startDate,
+            weekCount: effective.weekCount,
+            timezone: effective.timezone,
+            scheduleSnapshot: snapshot,
+          })
           .returning({ id: groups.id, name: groups.name, inviteCode: groups.inviteCode });
         if (!group) throw new Error("Failed to create group");
 
@@ -369,13 +418,8 @@ export async function transferGroupOwnership(ownerId: string, groupId: string, m
       .select({
         ownerId: groups.ownerId,
         archivedAt: groups.archivedAt,
-        scheduleId: semesters.scheduleId,
-        academicYear: semesters.academicYear,
-        semester: semesters.semester,
-        legacyCustomSchedule: semesters.customSchedule,
       })
       .from(groups)
-      .innerJoin(semesters, eq(groups.semesterId, semesters.id))
       .where(eq(groups.id, groupId))
       .limit(1)
       .for("update");
@@ -391,28 +435,56 @@ export async function transferGroupOwnership(ownerId: string, groupId: string, m
       .limit(1);
     if (!targetMembership) throw new HttpError(404, "接收人不是群组成员");
 
-    if (group.scheduleId === "custom") {
-      const schedules = await tx
-        .select({ userId: customSchedules.userId, rows: customSchedules.scheduleRows })
-        .from(customSchedules)
-        .where(and(
-          eq(customSchedules.academicYear, group.academicYear),
-          eq(customSchedules.semester, group.semester),
-          inArray(customSchedules.userId, [ownerId, memberId]),
-        ));
-      const rowsByUser = new Map(schedules.map((item) => [item.userId, item.rows]));
-      const currentRows = rowsByUser.get(ownerId) ?? group.legacyCustomSchedule;
-      const targetRows = rowsByUser.get(memberId) ?? group.legacyCustomSchedule;
-      if (!currentRows || !targetRows || JSON.stringify(currentRows) !== JSON.stringify(targetRows)) {
-        throw new HttpError(409, "自定义作息群只能转让给作息完全相同的成员，以免改变群组时间轴");
-      }
-    }
-
+    // D1（ADR 0001）：群组时间轴归群组所有，转让只改变所有权，不影响任何时间轴字段；
+    // 旧「custom 群只能转让给作息完全相同的成员」的限制随快照化一并移除。
     await tx.update(groupMembers).set({ role: "MEMBER" }).where(eq(groupMembers.groupId, groupId));
     await tx.update(groupMembers).set({ role: "OWNER" }).where(and(
       eq(groupMembers.groupId, groupId),
       eq(groupMembers.userId, memberId),
     ));
     await tx.update(groups).set({ ownerId: memberId }).where(eq(groups.id, groupId));
+  });
+}
+
+export interface GroupTimeAxisPatch {
+  startDate: string;
+  weekCount: number;
+  timezone: string;
+  rows: { start: string; end: string; label?: string }[];
+}
+
+// D1：群组时间轴只有群主能在群组设置里显式修改（T2.4）；影响预览与二次确认在 UI 层。
+export async function updateGroupTimeAxis(userId: string, groupId: string, patch: GroupTimeAxisPatch) {
+  return getDatabase().transaction(async (tx) => {
+    const [group] = await tx
+      .select({
+        ownerId: groups.ownerId,
+        archivedAt: groups.archivedAt,
+        scheduleId: semesters.scheduleId,
+      })
+      .from(groups)
+      .innerJoin(semesters, eq(groups.semesterId, semesters.id))
+      .where(eq(groups.id, groupId))
+      .limit(1)
+      .for("update");
+    if (!group) throw new HttpError(404, "群组不存在");
+    if (group.ownerId !== userId) throw new HttpError(403, "只有群主可以修改群组时间轴");
+    if (group.archivedAt) throw new HttpError(409, "群组已归档，请先恢复后再修改群组设置");
+
+    const [updated] = await tx
+      .update(groups)
+      .set({
+        startDate: patch.startDate,
+        weekCount: patch.weekCount,
+        timezone: patch.timezone,
+        scheduleSnapshot: { scheduleId: group.scheduleId, rows: patch.rows },
+      })
+      .where(eq(groups.id, groupId))
+      .returning({
+        startDate: groups.startDate,
+        weekCount: groups.weekCount,
+        timezone: groups.timezone,
+      });
+    return updated;
   });
 }

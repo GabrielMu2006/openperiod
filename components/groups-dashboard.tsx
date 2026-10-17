@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight } from "@phosphor-icons/react";
 import { AppShell } from "@/components/app-shell";
+import { GroupTimeAxisForm } from "@/components/group-time-axis-form";
 import { LoadingState } from "@/components/loading-state";
 import { ThemedSelect } from "@/components/themed-select";
 import { loginPathFor } from "@/src/domain/redirect";
@@ -16,6 +17,13 @@ interface GroupDTO {
   archivedAt: string | null;
   privacyLevel: 0 | 1 | 2 | null;
   members: { id: string; nickname: string; role: "OWNER" | "MEMBER" }[];
+  semester: {
+    startDate: string;
+    weekCount: number;
+    timezone: string;
+    scheduleId: string | null;
+    schedule: { rows: { start: string; end: string; label?: string }[] };
+  };
 }
 
 const privacyLabels: Record<number, string> = { 0: "仅忙 / 闲", 1: "课程名称", 2: "完整课程" };
@@ -211,6 +219,16 @@ export function GroupsDashboard() {
               {member.role === "MEMBER" && <div><button type="button" disabled={Boolean(updating)} onClick={() => transfer(group, member)}>转让群主</button><button className="danger-link" type="button" disabled={Boolean(updating)} onClick={() => removeMember(group, member)}>移出</button></div>}
             </div>)}
           </div>
+          {group.role === "OWNER" && group.semester && <GroupTimeAxisForm
+            groupId={group.id}
+            initial={{
+              startDate: group.semester.startDate,
+              weekCount: group.semester.weekCount,
+              timezone: group.semester.timezone,
+              rows: group.semester.schedule?.rows ?? [],
+            }}
+            onSaved={refresh}
+          />}
           <div className="group-danger-zone">
             <div><strong>归档群组</strong><small>暂停邀请码和共同空闲，保留全部数据，可随时恢复。</small></div>
             <button type="button" disabled={updating === `archive-${group.id}`} onClick={() => archive(group, true)}>{updating === `archive-${group.id}` ? "归档中" : "归档"}</button>

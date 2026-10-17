@@ -94,6 +94,7 @@ Drizzle 按 [drizzle/meta/_journal.json](./drizzle/meta/_journal.json) 依次执
 | [`0008_semester_confirmations.sql`](./drizzle/0008_semester_confirmations.sql) | 新增“本学期无课”确认表 | 纯增量建表，不修改现有行 |
 | [`0009_custom_schedules.sql`](./drizzle/0009_custom_schedules.sql) | 用户级自定义作息 | 新增表，并把旧共享 custom 学期的网格快照给现有 custom 用户；旧共享列保留只读兜底 |
 | [`0010_group_lifecycle.sql`](./drizzle/0010_group_lifecycle.sql) | 群组软归档时间 | 仅新增可空 `archived_at`；现有群组默认仍为使用中 |
+| [`0014_group_time_axis.sql`](./drizzle/0014_group_time_axis.sql) | 群组自有时间轴（D1 / ADR 0001）：`start_date`、`week_count`、`timezone`、`schedule_snapshot` 四个可空列 + 历史群回填 | **待生产执行**（已在 PGlite 全迁移与回填演练通过）。纯增量：旧代码对新 schema 兼容；回填以「当前生效状态」为基线，不删除/覆盖任何用户数据 |
 
 `0010` 的完整 SQL 为：
 

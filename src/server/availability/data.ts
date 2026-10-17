@@ -19,6 +19,7 @@ import {
 } from "@/src/server/db/schema";
 import { HttpError } from "@/src/server/http";
 import { getUserCustomRows, getUserSemesterSetting, memberSchoolKey } from "@/src/server/semesters/data";
+import { resolveGroupAxis } from "@/src/server/groups/time-axis";
 import { weekOneMonday } from "@/src/domain/calendar";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -199,6 +200,11 @@ async function loadAuthorizedGroupSchedule(
       groupAcademicYear: semesters.academicYear,
       groupSemester: semesters.semester,
       groupWeekCount: semesters.weekCount,
+      groupTimezone: semesters.timezone,
+      axisStartDate: groups.startDate,
+      axisWeekCount: groups.weekCount,
+      axisTimezone: groups.timezone,
+      axisSnapshot: groups.scheduleSnapshot,
     })
     .from(groupMembers)
     .innerJoin(groups, eq(groupMembers.groupId, groups.id))
@@ -208,22 +214,42 @@ async function loadAuthorizedGroupSchedule(
 
   if (!membership) throw new HttpError(404, "群组不存在或你不是群组成员");
   if (membership.archivedAt) throw new HttpError(410, "群组已归档，请先在群组页恢复");
-  // 群组学期视图跟随群主的开学日/周数覆盖（USER-SEM），否则用学校学期行默认值
+  // D1：群组自有时间轴优先；历史群组（列为空）回落「群主覆盖 → 学期行」一次（ADR 0001）
   const ownerOverride = await getUserSemesterSetting(membership.ownerId, membership.groupAcademicYear, membership.groupSemester);
-  const groupStartDate = ownerOverride?.startDate ?? membership.groupStartDate;
-  const groupWeekCount = ownerOverride?.weekCount ?? membership.groupWeekCount;
+  const axis = resolveGroupAxis(
+    {
+      startDate: membership.axisStartDate,
+      weekCount: membership.axisWeekCount,
+      timezone: membership.axisTimezone,
+      snapshot: membership.axisSnapshot,
+    },
+    { startDate: membership.groupStartDate, weekCount: membership.groupWeekCount, timezone: membership.groupTimezone },
+    ownerOverride,
+  );
+  const groupStartDate = axis.startDate;
+  const groupWeekCount = axis.weekCount;
   // 查看周由群组学期的实际周数驱动（SCH-02）
   if (viewWeek > groupWeekCount) {
     throw new HttpError(400, `教学周超出本学期范围（1–${groupWeekCount} 周）`);
   }
-  // 自定义群组的网格跟随群主自己的作息（SCH-01）；历史共享列仅作兜底
-  const groupCustomRows = membership.groupScheduleId === "custom"
-    ? await getUserCustomRows(membership.ownerId, membership.groupAcademicYear, membership.groupSemester)
-      ?? membership.groupCustomSchedule
-    : null;
-  const groupSchedule: SchedulePreset = groupCustomRows?.length
-    ? scheduleFromSemester({ scheduleId: "custom", customSchedule: groupCustomRows })
-    : getScheduleById(membership.groupScheduleId);
+  // 作息行：快照优先（创建/设置时冻结的行就是权威网格，无论预设还是自定义）；
+  // 无快照时按旧行为——custom 群取群主当前行/学期遗留列，其余按预设解析
+  const snapshotRows = axis.snapshot?.rows?.length ? axis.snapshot : null;
+  let groupSchedule: SchedulePreset;
+  if (snapshotRows) {
+    groupSchedule = {
+      ...getScheduleById(snapshotRows.scheduleId ?? membership.groupScheduleId),
+      rows: snapshotRows.rows.map((row, index) => ({ period: index + 1, start: row.start, end: row.end, ...(row.label ? { label: row.label } : {}) })),
+    };
+  } else if (membership.groupScheduleId === "custom") {
+    const ownerRows = await getUserCustomRows(membership.ownerId, membership.groupAcademicYear, membership.groupSemester)
+      ?? membership.groupCustomSchedule;
+    groupSchedule = ownerRows?.length
+      ? scheduleFromSemester({ scheduleId: "custom", customSchedule: ownerRows })
+      : getScheduleById(membership.groupScheduleId);
+  } else {
+    groupSchedule = getScheduleById(membership.groupScheduleId);
+  }
 
   const memberRows = await db
     .select({

@@ -2,11 +2,11 @@
 
 ```md
 Round: R1
-Current phase: P1
-Current task: T1.1 最后一节忙碌 + 服务端节次校验
+Current phase: P2
+Current task: T2.1 ADR（群组时间轴）
 Status: in_progress
 Last commit: 1912990 (docs: record Gate 0 commit sha in execution state)
-Tests: pnpm typecheck ✅ / pnpm test ✅ 36 files 182 tests（Gate 0 基线，2026-10-17）
+Tests: Gate 1 全绿——pnpm typecheck ✅ / pnpm test ✅ 43 files 213 tests（2026-10-17）
 Blockers: none（owner 已于 2026-10-17 批准 U1–U9 按推荐执行；P6 生产操作仍需届时单独授权）
 Decisions used: D1–D4 固定；U1–U9 全部按推荐批准（含 U1-B 服务器备份授权、U2 快照列、U3 409 拒绝、U8 手写迁移）
 Next: T1.1 → T1.2 → … → T1.9（Gate 1）→ P2 → P3 → P4 → P5
