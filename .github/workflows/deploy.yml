@@ -10,6 +10,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      # T4.2：部署前门禁——typecheck/test 不通过就不构建、不上服务器
+      - name: 安装依赖并运行检查
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm test
+
       - name: 构建 Docker 镜像（在 GitHub 的大内存机器上，不占服务器资源；备案号为构建时注入）
         run: |
           docker build \
