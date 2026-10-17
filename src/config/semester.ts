@@ -1,4 +1,5 @@
 import type { Semester } from "@/src/domain/schedule";
+import { getTeachingWeekForStart } from "@/src/domain/calendar";
 
 export const DEFAULT_SEMESTER: Semester = {
   id: "pku-2026-fall",
@@ -10,12 +11,8 @@ export const DEFAULT_SEMESTER: Semester = {
   timezone: "Asia/Shanghai",
 };
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
+// D2：周次按「开学日所在自然周」对齐，算法统一在 src/domain/calendar.ts，
+// 服务端与前端共用同一份实现；这里只保留学期形状的入口。
 export function getTeachingWeek(semester: Semester, now = new Date()): number {
-  const start = new Date(`${semester.startDate}T00:00:00+08:00`);
-  if (Number.isNaN(start.getTime())) throw new Error("Invalid semester start date");
-
-  const rawWeek = Math.floor((now.getTime() - start.getTime()) / (DAY_MS * 7)) + 1;
-  return Math.min(semester.weekCount, Math.max(1, rawWeek));
+  return getTeachingWeekForStart(semester.startDate, semester.weekCount, now);
 }

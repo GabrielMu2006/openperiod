@@ -19,6 +19,7 @@ import {
 } from "@/src/server/db/schema";
 import { HttpError } from "@/src/server/http";
 import { getUserCustomRows, getUserSemesterSetting, memberSchoolKey } from "@/src/server/semesters/data";
+import { weekOneMonday } from "@/src/domain/calendar";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -73,12 +74,13 @@ export function buildMemberRanges(options: {
   skipsByMeeting: Map<string, Set<number>>;
 }): { ranges: Record<Weekday, BusyRange[]>; scheduleRows: ScheduleTimeRow[] } {
   const { memberSchedule, memberStartDate, memberWeekCount, groupStartDate, viewWeek } = options;
-  const base = Date.parse(`${groupStartDate}T00:00:00Z`);
-  const memberBase = Date.parse(`${memberStartDate}T00:00:00Z`);
+  // D2：两侧都按「开学日所在自然周的周一」对齐，非周一开学日不再错位周次
+  const base = weekOneMonday(groupStartDate);
+  const memberBase = weekOneMonday(memberStartDate);
   const ranges = emptyRanges();
   const scheduleRows: ScheduleTimeRow[] = memberSchedule.rows
     .map((row) => ({ startMin: toMinutes(row.start), endMin: toMinutes(row.end), timeText: row.start + "–" + row.end }));
-  if (Number.isNaN(base) || Number.isNaN(memberBase)) return { ranges, scheduleRows };
+  if (base === null || memberBase === null) return { ranges, scheduleRows };
 
   for (let weekdayIndex = 0; weekdayIndex < 7; weekdayIndex += 1) {
     const dayStart = base + ((viewWeek - 1) * 7 + weekdayIndex) * DAY_MS;

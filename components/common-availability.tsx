@@ -8,6 +8,7 @@ import { useDialogBehavior } from "@/components/dialog-behavior";
 import { LoadingState } from "@/components/loading-state";
 import { ThemedSelect } from "@/components/themed-select";
 import { getScheduleById, getScheduleForSemester, periodRangeMinutesIn } from "@/src/config/school-schedules";
+import { isBeforeSemesterStart, longMonthDayLabel, monthDayLabel } from "@/src/domain/calendar";
 import { buildFreeRuns, formatClock, formatDuration } from "@/src/domain/free-runs";
 import { WEEKDAYS, type AvailabilitySlot, type Weekday } from "@/src/domain/schedule";
 
@@ -66,21 +67,13 @@ function minutesNowIn(timezone: string) {
   return hours * 60 + minutes;
 }
 
-// 学期第一周的周一为基准，换算某周某天的日期（按 UTC 计算，避免时区漂移）
-function weekdayDate(startDate: string, week: number, weekdayIndex: number) {
-  const base = Date.parse(`${startDate}T00:00:00Z`);
-  if (Number.isNaN(base)) return null;
-  return new Date(base + ((week - 1) * 7 + weekdayIndex) * 86_400_000);
-}
-
+// 日期标签统一走 src/domain/calendar.ts（D2 自然周模型，与服务端共用）
 function dateLabel(startDate: string, week: number, weekdayIndex: number) {
-  const date = weekdayDate(startDate, week, weekdayIndex);
-  return date ? `${date.getUTCMonth() + 1}/${date.getUTCDate()}` : "";
+  return monthDayLabel(startDate, week, weekdayIndex);
 }
 
 function longDateLabel(startDate: string, week: number, weekdayIndex: number) {
-  const date = weekdayDate(startDate, week, weekdayIndex);
-  return date ? `${date.getUTCMonth() + 1}月${date.getUTCDate()}日` : "";
+  return longMonthDayLabel(startDate, week, weekdayIndex);
 }
 
 // 按有空人数占比连续着色：0 人=珊瑚红 → 半数=黄绿 → 全员=薄荷绿。
@@ -456,7 +449,7 @@ export function CommonAvailability() {
                     {WEEKDAYS.map((day, index) => (
                       <div className={`day-heading${index === todayIndex ? " today" : ""}`} key={day}>
                         <strong>周{weekdayLabels[day]}</strong>
-                        <small>{dateLabel(activeGroup.semester.startDate, week, index)}{index === todayIndex && " · 今天"}</small>
+                        <small>{dateLabel(activeGroup.semester.startDate, week, index)}{index === todayIndex ? " · 今天" : isBeforeSemesterStart(activeGroup.semester.startDate, week, index) ? " · 未开学" : ""}</small>
                       </div>
                     ))}
                     {gridRows.map((row) => {
@@ -474,7 +467,7 @@ export function CommonAvailability() {
                   <div className="day-chips" role="group" aria-label="选择星期">
                     {WEEKDAYS.map((day, index) => (
                       <button type="button" key={day} className={index === activeDayIdx ? "on" : ""} aria-pressed={index === activeDayIdx} onClick={() => setDayIndex(index)}>
-                        周{weekdayLabels[day]}<small>{dateLabel(activeGroup.semester.startDate, week, index)}{index === todayIndex && " · 今天"}</small>
+                        周{weekdayLabels[day]}<small>{dateLabel(activeGroup.semester.startDate, week, index)}{index === todayIndex ? " · 今天" : isBeforeSemesterStart(activeGroup.semester.startDate, week, index) ? " · 未开学" : ""}</small>
                       </button>
                     ))}
                   </div>

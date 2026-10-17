@@ -13,6 +13,7 @@ import { localId } from "@/src/config/local-id";
 import { PeriodFields, periodModeTabs, type PeriodMode } from "@/components/period-mode-fields";
 import { SemesterSettingsForm } from "@/components/semester-settings-form";
 import { parseWeekRule } from "@/src/domain/week-rules";
+import { isBeforeSemesterStart, monthDayLabel } from "@/src/domain/calendar";
 
 const dayLabels: Record<Weekday, string> = {
   monday: "一", tuesday: "二", wednesday: "三", thursday: "四",
@@ -78,11 +79,9 @@ function weeksDescription(weeks: number[]) {
   return consecutive ? `第 ${weeks[0]}–${weeks[weeks.length - 1]} 周` : `第 ${weeks.join("、")} 周`;
 }
 
+// 日期标签统一走 src/domain/calendar.ts（D2 自然周模型，与服务端共用）
 function weekdayDateLabel(startDate: string, week: number, weekdayIndex: number) {
-  const base = Date.parse(`${startDate}T00:00:00Z`);
-  if (Number.isNaN(base)) return "";
-  const date = new Date(base + ((week - 1) * 7 + weekdayIndex) * 86_400_000);
-  return `${date.getUTCMonth() + 1}/${date.getUTCDate()}`;
+  return monthDayLabel(startDate, week, weekdayIndex);
 }
 
 function weekdayIndexNowIn(timezone: string) {
@@ -339,7 +338,7 @@ export function MySchedule() {
             <p className="my-grid-hint">点空白时段可快速标记「忙碌」，点课程或忙碌块可查看详情。</p>
             {viewMode === "week" ? (
               <div className="my-grid-scroller" onScroll={(event) => { lastScrollAtRef.current = Date.now(); if (swipeHintVisible && event.currentTarget.scrollLeft > 12) setSwipeHintVisible(false); }}><div className="my-timetable">
-                <div className="my-corner">节次</div>{WEEKDAYS.map((day, index) => <div className="my-day" style={{ gridColumn: index + 2 }} key={day}>周{dayLabels[day]}<small>{weekdayDateLabel(schedule.semester.startDate, week, index)}</small></div>)}
+                <div className="my-corner">节次</div>{WEEKDAYS.map((day, index) => <div className="my-day" style={{ gridColumn: index + 2 }} key={day}>周{dayLabels[day]}<small>{weekdayDateLabel(schedule.semester.startDate, week, index)}{isBeforeSemesterStart(schedule.semester.startDate, week, index) ? " · 未开学" : ""}</small></div>)}
                 {Array.from({ length: schedulePeriodCount(mySchedule) }, (_, index) => index + 1).map((period) => <div className="my-period" style={{ gridRow: period + 1 }} key={period}><strong>{period}</strong><small>{mySchedule.rows[period - 1]?.label ?? `第 ${period} 节`}</small></div>)}
                 {Array.from({ length: schedulePeriodCount(mySchedule) * 7 }, (_, index) => {
                   const weekdayIndex = index % 7;
@@ -353,7 +352,7 @@ export function MySchedule() {
             ) : (
               <div className="my-day-view">
                 <div className="day-chips" role="group" aria-label="选择星期">
-                  {WEEKDAYS.map((day, index) => <button type="button" key={day} className={index === activeDayIdx ? "on" : ""} aria-pressed={index === activeDayIdx} onClick={() => setDayIndex(index)}>周{dayLabels[day]}<small>{weekdayDateLabel(schedule.semester.startDate, week, index)}{index === todayIndex && " · 今天"}</small></button>)}
+                  {WEEKDAYS.map((day, index) => <button type="button" key={day} className={index === activeDayIdx ? "on" : ""} aria-pressed={index === activeDayIdx} onClick={() => setDayIndex(index)}>周{dayLabels[day]}<small>{weekdayDateLabel(schedule.semester.startDate, week, index)}{index === todayIndex && " · 今天"}{isBeforeSemesterStart(schedule.semester.startDate, week, index) ? " · 未开学" : ""}</small></button>)}
                 </div>
                 <div className="my-day-timetable" aria-label={`周${dayLabels[activeDay]}课表`} style={{ gridTemplateRows: `repeat(${schedulePeriodCount(mySchedule)}, 64px)` }}>
                   {Array.from({ length: schedulePeriodCount(mySchedule) }, (_, index) => index + 1).map((period) => {

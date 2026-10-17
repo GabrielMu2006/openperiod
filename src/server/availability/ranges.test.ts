@@ -90,6 +90,22 @@ describe("跨校可用性的日期与钟点换算", () => {
     expect(build(3).ranges.monday).toEqual([{ startMin: 480, endMin: 570 }]);
   });
 
+  it("非周一开学日按自然周对齐，成员周次不错位（D2 / T1.2）", () => {
+    // 成员学校 9/2（周三）开学：其第 1 周 = 8/31–9/6 自然周，第 2 周 = 9/7–9/13
+    // 群基准 9/7（周一）开学：群第 1 周（9/7–9/13）恰为成员第 2 周；
+    // 旧公式（startDate 直减）此时会把成员算成第 1 周，weeks=[2] 的课会漏掉
+    const member = rangesFor(null, "2026-09-02", 1, [
+      { weekday: 1, startPeriod: 3, endPeriod: 4, weeks: [2] },
+    ]);
+    expect(member.ranges.monday).toEqual([{ startMin: 610, endMin: 720 }]);
+
+    // 群第 2 周（9/14 当周）= 成员第 3 周：weeks=[2] 不出现
+    const nextWeek = rangesFor(null, "2026-09-02", 2, [
+      { weekday: 1, startPeriod: 3, endPeriod: 4, weeks: [2] },
+    ]);
+    expect(nextWeek.ranges.monday).toEqual([]);
+  });
+
   it("UIBE 预设行的时间网格保持单调", () => {
     const rows = UIBE_SCHEDULE.rows;
     for (let i = 1; i < rows.length; i += 1) {
