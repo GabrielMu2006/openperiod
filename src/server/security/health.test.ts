@@ -8,7 +8,7 @@ import { GET } from "@/app/api/health/route";
 describe("/api/health（T4.1）", () => {
   it("数据库可用时返回 200 与 postgres 主版本号，不缓存", async () => {
     mocks.getDatabase.mockReturnValue({
-      execute: vi.fn().mockResolvedValue({ rows: [{ version: "PostgreSQL 17.2 (Debian ...)" }] }),
+      execute: vi.fn().mockResolvedValue([{ version: "PostgreSQL 17.2 (Debian ...)" }]),
     });
     const response = await GET();
     expect(response.status).toBe(200);
