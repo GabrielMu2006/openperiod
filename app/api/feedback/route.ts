@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { and, eq, gt, sql } from "drizzle-orm";
 import { getDatabase } from "@/src/server/db";
 import { feedback } from "@/src/server/db/schema";
 import { getCurrentUser } from "@/src/server/auth/session";
+import { consumePersistentAttempt } from "@/src/server/auth/rate-limit";
 import { errorResponse, HttpError } from "@/src/server/http";
 
 export const runtime = "nodejs";
@@ -11,24 +13,16 @@ const MAX_CONTENT = 2000;
 const MAX_PER_WINDOW = 5;
 const WINDOW_MS = 60 * 60 * 1000;
 
-// 同一进程内的简易限速（按 IP + 用户），够挡手抖连点和最基础的滥用
-const recentSubmissions = new Map<string, number[]>();
-
-function rateLimited(key: string) {
-  const now = Date.now();
-  const hits = (recentSubmissions.get(key) ?? []).filter((time) => now - time < WINDOW_MS);
-  if (hits.length >= MAX_PER_WINDOW) return true;
-  hits.push(now);
-  recentSubmissions.set(key, hits);
-  if (recentSubmissions.size > 10_000) recentSubmissions.clear();
-  return false;
-}
-
 export async function POST(request: Request) {
   try {
     const user = await getCurrentUser();
-    const identityKey = user?.id ?? request.headers.get("x-forwarded-for") ?? "anonymous";
-    if (rateLimited(identityKey)) throw new HttpError(429, "反馈太频繁了，请稍后再试");
+    // 持久限流（T1.7）：落 auth_rate_limits 表，重启/多实例仍生效；匿名按转发 IP 哈希
+    const identity = user?.id
+      ? `feedback:user:${user.id}`
+      : `feedback:ip:${createHash("sha256").update(request.headers.get("x-forwarded-for") ?? "anonymous").digest("hex").slice(0, 32)}`;
+    await consumePersistentAttempt(identity, {
+      max: MAX_PER_WINDOW, windowMs: WINDOW_MS, message: "反馈太频繁了，请稍后再试",
+    });
 
     const parsed = (await request.json().catch(() => null)) as { content?: unknown; page?: unknown } | null;
     const content = typeof parsed?.content === "string" ? parsed.content.trim() : "";
