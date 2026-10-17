@@ -2,8 +2,8 @@
 
 ```md
 Round: R1
-Current phase: P2
-Current task: T2.1 ADR（群组时间轴）
+Current phase: P3
+Current task: T3.1 历史 API（GET /api/schedule/history）
 Status: in_progress
 Last commit: 1912990 (docs: record Gate 0 commit sha in execution state)
 Tests: Gate 1 全绿——pnpm typecheck ✅ / pnpm test ✅ 43 files 213 tests（2026-10-17）
