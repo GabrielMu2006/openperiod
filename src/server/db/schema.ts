@@ -170,6 +170,10 @@ export const userSemesterSettings = pgTable("user_semester_settings", {
   check("user_semester_settings_week_count_check", sql`${table.weekCount} between 1 and 52`),
 ]);
 
+// 群组自有时间轴（D1 / ADR 0001）：四列均可空；历史群组由 0014 回填，
+// 读取时群组列优先，空值回落旧逻辑（仅一个版本）。
+type GroupSnapshotPayload = { scheduleId: string | null; rows: { start: string; end: string; label?: string }[] };
+
 export const groups = pgTable(
   "groups",
   {
@@ -178,12 +182,23 @@ export const groups = pgTable(
     inviteCode: varchar("invite_code", { length: 12 }).notNull(),
     ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "restrict" }),
     semesterId: uuid("semester_id").notNull().references(() => semesters.id, { onDelete: "restrict" }),
+    // D1：群组第 1 周基准开学日（不约定周一）、周数、时区与创建时冻结的作息行
+    startDate: date("start_date", { mode: "string" }),
+    weekCount: integer("week_count"),
+    timezone: varchar("timezone", { length: 64 }),
+    scheduleSnapshot: jsonb("schedule_snapshot").$type<GroupSnapshotPayload>(),
     // 软归档：保留群组、成员关系和历史数据，可由群主恢复
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [unique("groups_invite_code_unique").on(table.inviteCode), index("groups_owner_id_idx").on(table.ownerId)],
+  (table) => [
+    unique("groups_invite_code_unique").on(table.inviteCode),
+    index("groups_owner_id_idx").on(table.ownerId),
+    check("groups_week_count_check", sql`${table.weekCount} between 1 and 52`),
+  ],
 );
+
+export type GroupSnapshot = GroupSnapshotPayload;
 
 export const groupMembers = pgTable(
   "group_members",
