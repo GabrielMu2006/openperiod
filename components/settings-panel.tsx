@@ -9,6 +9,7 @@ import { AppShell } from "@/components/app-shell";
 import { PasswordSettings } from "@/components/password-settings";
 import { SemesterSettingsForm } from "@/components/semester-settings-form";
 import type { PrivacyLevel } from "@/src/domain/schedule";
+import { loginPathFor } from "@/src/domain/redirect";
 
 interface SessionUser {
   id: string;
@@ -43,7 +44,7 @@ export function SettingsPanel() {
     fetch("/api/auth/session", { signal: controller.signal })
       .then(async (response) => {
         if (response.status === 401) {
-          router.replace("/login");
+          router.replace(loginPathFor(window.location.pathname + window.location.search));
           return;
         }
         if (!response.ok) throw new Error("暂时无法读取身份信息");

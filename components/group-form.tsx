@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { loginPathFor } from "@/src/domain/redirect";
 
 interface GroupFormProps {
   mode: "create" | "join";
@@ -39,7 +40,7 @@ export function GroupForm({ mode, initialCode = "" }: GroupFormProps) {
       });
       const result = (await response.json()) as { group?: { id: string }; error?: string };
       if (response.status === 401) {
-        router.replace("/login");
+        router.replace(loginPathFor(window.location.pathname + window.location.search));
         return;
       }
       if (!response.ok || !result.group) throw new Error(result.error ?? "暂时无法保存群组");

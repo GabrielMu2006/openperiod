@@ -14,6 +14,7 @@ import { PeriodFields, periodModeTabs, type PeriodMode } from "@/components/peri
 import { SemesterSettingsForm } from "@/components/semester-settings-form";
 import { parseWeekRule } from "@/src/domain/week-rules";
 import { isBeforeSemesterStart, monthDayLabel } from "@/src/domain/calendar";
+import { loginPathFor } from "@/src/domain/redirect";
 
 const dayLabels: Record<Weekday, string> = {
   monday: "一", tuesday: "二", wednesday: "三", thursday: "四",
@@ -186,7 +187,7 @@ export function MySchedule() {
       const urlWeek = Number(params.get("week"));
       const targetWeek = week ?? (Number.isInteger(urlWeek) && urlWeek >= 1 && urlWeek <= 52 ? urlWeek : null);
       const response = await fetch(`/api/schedule${targetWeek === null ? "" : `?week=${targetWeek}`}`, { signal });
-      if (response.status === 401) return router.replace("/login");
+      if (response.status === 401) return router.replace(loginPathFor(window.location.pathname + window.location.search));
       const body = await response.json() as { schedule?: ScheduleDTO; userScheduleId?: string | null; error?: string };
       if (!response.ok || !body.schedule) throw new Error(body.error ?? "无法读取个人课表");
       if (requestId !== loadRequestRef.current) return;

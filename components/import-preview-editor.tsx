@@ -10,6 +10,7 @@ import { ThemedSelect } from "@/components/themed-select";
 import { localId } from "@/src/config/local-id";
 import type { Weekday } from "@/src/domain/schedule";
 import { parseWeekRule } from "@/src/domain/week-rules";
+import { loginPathFor } from "@/src/domain/redirect";
 
 type EditableMeeting = ImportCourseDraft["meetings"][number] & { weekText: string };
 type EditableCourse = Omit<ImportCourseDraft, "meetings"> & { meetings: EditableMeeting[] };
@@ -49,7 +50,7 @@ export function ImportPreviewEditor({ previewId }: { previewId: string }) {
   useEffect(() => {
     if (!previewId) return setError("缺少导入预览 ID");
     fetch(`/api/import/preview/${previewId}`).then(async (response) => {
-      if (response.status === 401) return router.replace("/login");
+      if (response.status === 401) return router.replace(loginPathFor(window.location.pathname + window.location.search));
       const body = (await response.json()) as { preview?: ImportPreviewPayload; error?: string };
       if (!response.ok || !body.preview) throw new Error(body.error ?? "无法读取导入预览");
       setPreview(body.preview);

@@ -6,6 +6,7 @@ import { ArrowRight } from "@phosphor-icons/react";
 import { AppShell } from "@/components/app-shell";
 import { LoadingState } from "@/components/loading-state";
 import { ThemedSelect } from "@/components/themed-select";
+import { loginPathFor } from "@/src/domain/redirect";
 
 interface GroupDTO {
   id: string;
@@ -39,7 +40,7 @@ export function GroupsDashboard() {
     setError("");
     fetch("/api/groups?includeArchived=1", { signal: controller.signal }).then(async (response) => {
       if (response.status === 401) {
-        router.replace("/login");
+        router.replace(loginPathFor(window.location.pathname + window.location.search));
         return;
       }
       if (!response.ok) throw new Error(await readError(response, "暂时无法读取群组"));

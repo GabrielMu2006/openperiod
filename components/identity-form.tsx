@@ -6,6 +6,7 @@ import { listSchedulePresets } from "@/src/config/school-schedules";
 import { ThemedSelect } from "@/components/themed-select";
 import { schoolPickerEmptyFooter } from "@/components/import-upload";
 import { PasswordField } from "@/components/password-field";
+import { safeNextPath } from "@/src/domain/redirect";
 import type { ChallengePurpose } from "@/src/domain/auth";
 
 type Mode = "login" | ChallengePurpose;
@@ -17,7 +18,7 @@ const notes: Record<ChallengePurpose, string> = {
   RESET_PASSWORD: "验证邮箱后设置新密码，所有旧登录会话会失效。尚未设置过密码的老账号请选择首次设置密码。",
 };
 
-export function IdentityForm({ initialMode = "login" }: { initialMode?: Mode }) {
+export function IdentityForm({ initialMode = "login", nextPath }: { initialMode?: Mode; nextPath?: string }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>(initialMode);
   const [step, setStep] = useState<Step>("email");
@@ -37,7 +38,8 @@ export function IdentityForm({ initialMode = "login" }: { initialMode?: Mode }) 
     return () => clearInterval(timer);
   }, [step]);
 
-  function enter() { router.replace("/"); router.refresh(); }
+  // 登录/注册/验证码/昵称设置完成后回白名单内的来源页（T1.6），否则回首页
+  function enter() { router.replace(safeNextPath(nextPath, "/")); router.refresh(); }
   function switchMode(next: Mode) { setMode(next); setStep("email"); setError(""); setCode(""); setChallengeId(""); }
   function finish(body: { user?: { nickname: string }; needsNickname?: boolean }) {
     if (!body.user) throw new Error("无法确认登录状态，请重试");

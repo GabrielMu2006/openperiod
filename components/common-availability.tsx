@@ -11,6 +11,7 @@ import { getScheduleById, getScheduleForSemester, periodRangeMinutesIn } from "@
 import { isBeforeSemesterStart, longMonthDayLabel, monthDayLabel } from "@/src/domain/calendar";
 import { buildFreeRuns, formatClock, formatDuration, isRunPast } from "@/src/domain/free-runs";
 import { WEEKDAYS, type AvailabilitySlot, type Weekday } from "@/src/domain/schedule";
+import { loginPathFor } from "@/src/domain/redirect";
 
 const weekdayLabels: Record<Weekday, string> = {
   monday: "一", tuesday: "二", wednesday: "三", thursday: "四",
@@ -163,7 +164,7 @@ export function CommonAvailability() {
     const controller = new AbortController();
     fetch("/api/groups", { signal: controller.signal }).then(async (response) => {
       if (response.status === 401) {
-        router.replace("/login");
+        router.replace(loginPathFor(window.location.pathname + window.location.search));
         return;
       }
       if (!response.ok) throw new Error("暂时无法读取群组数据");

@@ -10,9 +10,11 @@ export const metadata = { title: "自定义学校作息 · 课隙 OpenPeriod" };
 const RETURN_TARGETS = new Set(["/import", "/settings"]);
 
 export default async function CustomSchoolPage({ searchParams }: { searchParams: Promise<{ return?: string }> }) {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
   const { return: returnTo } = await searchParams;
+  // 未登录去登录页并携带回跳地址（T1.6）；白名单校验统一在 safeNextPath 侧做
+  const here = returnTo ? `/custom-school?return=${encodeURIComponent(returnTo)}` : "/custom-school";
+  const user = await getCurrentUser();
+  if (!user) redirect(`/login?next=${encodeURIComponent(here)}`);
   const target = typeof returnTo === "string" && RETURN_TARGETS.has(returnTo) ? returnTo : "/schedule";
   const saved = await getUserCustomRows(user.id, DEFAULT_SEMESTER.academicYear, DEFAULT_SEMESTER.semester);
 

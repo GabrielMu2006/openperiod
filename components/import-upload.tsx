@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { UploadSimple } from "@phosphor-icons/react";
 import { getScheduleById, listSchedulePresets } from "@/src/config/school-schedules";
 import { ThemedSelect } from "@/components/themed-select";
+import { loginPathFor } from "@/src/domain/redirect";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
@@ -63,7 +64,7 @@ export function ImportUpload({ initialScheduleId }: { initialScheduleId?: string
     try {
       const response = await fetch("/api/import/preview", { method: "POST", body: form });
       const body = (await response.json()) as { preview?: { id: string }; error?: string };
-      if (response.status === 401) return router.replace("/login");
+      if (response.status === 401) return router.replace(loginPathFor(window.location.pathname + window.location.search));
       if (!response.ok || !body.preview) throw new Error(body.error ?? "无法解析这份课表");
       router.push(`/import/preview?id=${body.preview.id}`);
     } catch (cause) {
@@ -105,7 +106,7 @@ export function ImportUpload({ initialScheduleId }: { initialScheduleId?: string
       }
       const response = await fetch("/api/import/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const payload = (await response.json()) as { preview?: { id: string }; error?: string };
-      if (response.status === 401) return router.replace("/login");
+      if (response.status === 401) return router.replace(loginPathFor(window.location.pathname + window.location.search));
       if (!response.ok || !payload.preview) throw new Error(payload.error ?? "AI 识别失败，请重试");
       router.push(`/import/preview?id=${payload.preview.id}`);
     } catch (cause) {

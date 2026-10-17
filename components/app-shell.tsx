@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarBlank, CalendarDots, UserCircle, UsersThree } from "@phosphor-icons/react";
 import { FeedbackButton } from "@/components/feedback-button";
+import { loginPathFor } from "@/src/domain/redirect";
 
 const navItems = [
   { key: "availability", label: "共同空闲", href: "/", icon: CalendarDots },
@@ -38,7 +39,7 @@ export function AppShell({ active, topbarCenter, sidebarNote, children }: AppShe
     const controller = new AbortController();
     fetch("/api/auth/session", { signal: controller.signal }).then(async (response) => {
       if (response.status === 401) {
-        router.replace("/login");
+        router.replace(loginPathFor(window.location.pathname + window.location.search));
         return;
       }
       if (!response.ok) throw new Error("暂时无法读取身份信息");

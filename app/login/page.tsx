@@ -7,9 +7,9 @@ import { ArrowRight } from "@phosphor-icons/react/ssr";
 // 邮件服务可用性取决于运行环境的 DirectMail 配置，不能在构建期固化。
 export const dynamic = "force-dynamic";
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ mode?: string }> }) {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ mode?: string; next?: string }> }) {
   const verificationEnabled = isEmailVerificationEnabled();
-  const { mode } = await searchParams;
+  const { mode, next } = await searchParams;
   const initialMode = challengePurposes.find((purpose) => purpose === mode) ?? "login";
   return (
     <main className="identity-page">
@@ -24,7 +24,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <h1>找到大家共同的空档</h1>
           <p>用邮箱和密码登录，课表与群组数据随账号保留。</p>
         </div>
-        <IdentityForm initialMode={initialMode} />
+        <IdentityForm initialMode={initialMode} nextPath={typeof next === "string" ? next : undefined} />
         <p className="identity-disclaimer">
           {verificationEnabled
             ? "日常登录无需验证码；注册、首次设置密码和找回密码时验证邮箱。"
