@@ -17,6 +17,8 @@ vi.mock("@/src/server/semesters/data", () => ({
 vi.mock("@/src/server/db", () => ({
   getDatabase: () => ({
     update: mocks.update,
+    // T1.5：保存网格与切换学校在同一事务内执行；mock 直接以自身作为 tx 客户端
+    transaction: async (fn: (tx: { update: typeof mocks.update }) => Promise<unknown>) => fn({ update: mocks.update }),
   }),
 }));
 
@@ -51,7 +53,7 @@ describe("custom schedule rows endpoint", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ ok: true });
     expect(mocks.ensureDefaultSemester).toHaveBeenCalledWith("custom");
-    expect(mocks.saveUserCustomSchedule).toHaveBeenCalledWith("custom-rows-test", rows);
+    expect(mocks.saveUserCustomSchedule).toHaveBeenCalledWith("custom-rows-test", rows, expect.anything());
     expect(mocks.update).toHaveBeenCalledWith(expect.anything());
     expect(mocks.set).toHaveBeenCalledWith(expect.objectContaining({ scheduleId: "custom" }));
   });
