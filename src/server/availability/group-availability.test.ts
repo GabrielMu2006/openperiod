@@ -135,6 +135,21 @@ describe("群组共同空闲按成员自己的教学周匹配「不去」（AV-0
     expect(availability.freeIntervals.monday).toEqual([{ startMin: 570, endMin: 1290 }]);
   });
 
+  it("网格间隙（午间）的忙碌在矩阵网格中有自己的行，节次号顺序重编（T1.4）", async () => {
+    const availability = await getGroupAvailability(VIEWER, groupId, 3, [MEMBER, CUSTOM]);
+    const gapIndex = availability.gridRows.findIndex((row) => row.timeText === "12:10–12:50");
+    expect(gapIndex).toBeGreaterThan(0);
+    // 12:10–12:50 不再被相邻格子视觉上跨过：有自己的行，插在 11:10–12:00 与 13:00–13:50 之间
+    expect(availability.gridRows[gapIndex - 1]).toMatchObject({ timeText: "11:10–12:00" });
+    expect(availability.gridRows[gapIndex + 1]).toMatchObject({ timeText: "13:00–13:50" });
+    const gapRow = availability.gridRows[gapIndex];
+    expect(gapRow.period).toBe(gapIndex + 1);
+    // 详情按重编后的节次号可以读取间隙行：自定义成员在该行忙碌
+    const details = await getGroupAvailabilityDetails(VIEWER, groupId, 3, "monday", gapRow.period, [MEMBER, CUSTOM]);
+    expect(details.gridRow).toMatchObject({ timeText: "12:10–12:50" });
+    expect(details.details.find((detail) => detail.userId === CUSTOM)).toMatchObject({ free: false, label: "忙碌" });
+  });
+
   it("未录入成员按空闲推定参与计算，不再卡住共同空闲（D4，改写自 AV-03）", async () => {
     // 第 3 周成员课程 08:00–09:30；第 1 节成员忙碌、未录入成员推定空闲
     const availability = await getGroupAvailability(VIEWER, groupId, 3, [MEMBER, UNKNOWN]);

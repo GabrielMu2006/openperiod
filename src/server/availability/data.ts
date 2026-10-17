@@ -119,8 +119,9 @@ export interface GridRow {
   endMin: number;
 }
 
-// 群展示网格以群组学期的作息为唯一基准；成员日程超出该作息覆盖范围时，
-// 追加以钟点标注的额外行（去重、按时间排序、最多 4 行，且必须有人才保留）。
+// 群展示网格以群组学期的作息为唯一基准；成员日程与该网格不重叠的行
+// ——网格间隙（如午间 12:10–12:50，含首行之前）取整行、末行之后从网格末尾起
+// 截取——按时间插入并顺序重编节次号；去重后最多 4 行，且必须有人才保留（T1.4）。
 function buildDisplayGrid(groupSchedule: Pick<SchedulePreset, "rows">, members: MemberBusyContext[]): GridRow[] {
   const base: GridRow[] = groupSchedule.rows.map((row, index) => ({
     period: index + 1,
@@ -134,8 +135,8 @@ function buildDisplayGrid(groupSchedule: Pick<SchedulePreset, "rows">, members: 
   const candidates = new Map<string, { startMin: number; endMin: number; timeText: string }>();
   for (const member of members) {
     for (const row of member.scheduleRows) {
-      if (row.endMin <= baseLastEnd) continue;
-      const startMin = Math.max(row.startMin, baseLastEnd);
+      if (base.some((baseRow) => intersects(baseRow.startMin, baseRow.endMin, row.startMin, row.endMin))) continue;
+      const startMin = row.endMin <= baseLastEnd ? row.startMin : Math.max(row.startMin, baseLastEnd);
       const candidate = { startMin, endMin: row.endMin, timeText: toClock(startMin) + "–" + toClock(row.endMin) };
       candidates.set(candidate.startMin + "-" + candidate.endMin, candidate);
     }
@@ -145,14 +146,18 @@ function buildDisplayGrid(groupSchedule: Pick<SchedulePreset, "rows">, members: 
     .filter((row) => members.some((member) =>
       WEEKDAYS.some((day) => member.ranges[day].some((range) => intersects(row.startMin, row.endMin, range.startMin, range.endMin)))))
     .slice(0, 4)
-    .map((row, index) => ({
-      period: base.length + index + 1,
+    .map((row) => ({
+      period: 0,
       label: "",
       timeText: row.timeText,
       startMin: row.startMin,
       endMin: row.endMin,
     }));
-  return [...base, ...extras];
+  // 间隙行不追加在末尾，而是按钟点插回网格；节次号按最终顺序重编，
+  // slots/详情都以该序号为键，服务端与客户端共用同一份 gridRows。
+  return [...base, ...extras]
+    .sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin)
+    .map((row, index) => ({ ...row, period: index + 1 }));
 }
 
 function toClock(minutes: number) {

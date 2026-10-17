@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { periodRange, periodRangeMinutes } from "@/src/config/period-times";
-import { buildFreeRuns, formatClock, formatDuration } from "./free-runs";
+import { buildFreeRuns, formatClock, formatDuration, isRunPast } from "./free-runs";
 import { WEEKDAYS, type Weekday } from "./schedule";
 
 function intervals(list: [number, number][]) {
@@ -43,6 +43,26 @@ describe("buildFreeRuns", () => {
 
   it("returns an empty list when nothing is free", () => {
     expect(buildFreeRuns(intervals([]))).toEqual([]);
+  });
+});
+
+describe("isRunPast（T1.4：当前周已过去的时段不再推荐）", () => {
+  const nowMinutes = 14 * 60 + 30; // 周三 14:30，todayIndex = 2
+
+  it("当前周更早的星期整天都算已过去", () => {
+    expect(isRunPast(0, 2, 1290, nowMinutes)).toBe(true); // 周一全天
+    expect(isRunPast(1, 2, 1290, nowMinutes)).toBe(true); // 周二全天
+  });
+
+  it("今天只排除已完全结束的区间，进行中的保留", () => {
+    expect(isRunPast(2, 2, 14 * 60, nowMinutes)).toBe(true); // 14:00 结束 → 过去
+    expect(isRunPast(2, 2, 14 * 60 + 30, nowMinutes)).toBe(true); // 恰好此刻结束 → 过去
+    expect(isRunPast(2, 2, 14 * 60 + 31, nowMinutes)).toBe(false); // 仍在进行
+  });
+
+  it("今天之后的星期与非本周视图都不过滤", () => {
+    expect(isRunPast(3, 2, 600, nowMinutes)).toBe(false); // 周四
+    expect(isRunPast(0, -1, 600, nowMinutes)).toBe(false); // 非当前周
   });
 });
 

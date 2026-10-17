@@ -24,6 +24,15 @@ export function buildFreeRuns(
   return runs;
 }
 
+// 当前周里「已经过去」的区间不再推荐：更早的星期整天排除，
+// 今天的区间只排除已完全结束的（正在进行的仍完整保留）。todayIndex < 0 表示非本周。
+export function isRunPast(weekdayIndex: number, todayIndex: number, endMin: number, nowMinutes: number): boolean {
+  if (todayIndex < 0) return false;
+  if (weekdayIndex < todayIndex) return true;
+  if (weekdayIndex > todayIndex) return false;
+  return endMin <= nowMinutes;
+}
+
 export function formatDuration(minutes: number): string {
   if (minutes <= 0) return "0 分钟";
   const hours = Math.floor(minutes / 60);

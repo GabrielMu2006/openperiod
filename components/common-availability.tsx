@@ -9,7 +9,7 @@ import { LoadingState } from "@/components/loading-state";
 import { ThemedSelect } from "@/components/themed-select";
 import { getScheduleById, getScheduleForSemester, periodRangeMinutesIn } from "@/src/config/school-schedules";
 import { isBeforeSemesterStart, longMonthDayLabel, monthDayLabel } from "@/src/domain/calendar";
-import { buildFreeRuns, formatClock, formatDuration } from "@/src/domain/free-runs";
+import { buildFreeRuns, formatClock, formatDuration, isRunPast } from "@/src/domain/free-runs";
 import { WEEKDAYS, type AvailabilitySlot, type Weekday } from "@/src/domain/schedule";
 
 const weekdayLabels: Record<Weekday, string> = {
@@ -322,11 +322,10 @@ export function CommonAvailability() {
   );
 
   const periodIsPast = useMemo(() => {
-    if (todayIndex < 0) return () => false;
-    const today = WEEKDAYS[todayIndex];
+    // 当前周更早的星期整列置灰，今天的格子只置灰已结束的节次（T1.4）
     return (weekday: Weekday, period: number) =>
-      weekday === today && (gridRows[period - 1]?.endMin ?? 0) <= nowMinutes;
-  }, [todayIndex, nowMinutes, schedule, gridRows]);
+      isRunPast(WEEKDAYS.indexOf(weekday), todayIndex, gridRows[period - 1]?.endMin ?? 0, nowMinutes);
+  }, [todayIndex, nowMinutes, gridRows]);
 
   // 渲染单个格子按钮（周总览与按天视图共用样式与语义）
   function renderSlotButton(weekday: Weekday, weekdayIndex: number, period: number, extraClass = "") {
@@ -372,9 +371,9 @@ export function CommonAvailability() {
 
   const freeRuns = useMemo(() => {
     if (!grid) return [];
-    // 空档直接来自服务端的钟点轴共同空闲区间；今天已完全过去的区间不再推荐
-    const today = todayIndex >= 0 ? WEEKDAYS[todayIndex] : null;
-    return buildFreeRuns(grid.freeIntervals, (weekday, run) => weekday === today && run.endMin <= nowMinutes);
+    // 推荐空档排除已过去的时段：当前周更早的星期与今天已结束的区间（T1.4）
+    return buildFreeRuns(grid.freeIntervals, (weekday, run) =>
+      isRunPast(WEEKDAYS.indexOf(weekday), todayIndex, run.endMin, nowMinutes));
   }, [grid, todayIndex, nowMinutes]);
 
   const visibleRuns = useMemo(() => freeRuns.filter((run) => {

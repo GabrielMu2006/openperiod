@@ -105,15 +105,15 @@ describe("common availability interaction regression", () => {
     expect(screen.getByRole("button", { name: "按天" }).getAttribute("aria-pressed")).toBe("true");
     await user.click(screen.getByRole("button", { name: "周总览" }));
 
-    const mondayFirst = await screen.findByRole("button", { name: /周一.*08:00–08:45，所有人共同空闲/ });
+    const mondayFirst = await screen.findByRole("button", { name: /周一.*08:00–08:45，(已过去，)?所有人共同空闲/ });
     mondayFirst.focus();
     expect(document.activeElement).toBe(mondayFirst);
     fireEvent.keyDown(mondayFirst, { key: "ArrowRight" });
-    const tuesdayFirst = screen.getByRole("button", { name: /周二.*08:00–08:45，所有人共同空闲/ });
+    const tuesdayFirst = screen.getByRole("button", { name: /周二.*08:00–08:45，(已过去，)?所有人共同空闲/ });
     expect(document.activeElement).toBe(tuesdayFirst);
 
     fireEvent.keyDown(tuesdayFirst, { key: "ArrowDown" });
-    const tuesdaySecond = screen.getByRole("button", { name: /周二.*08:55–09:40，所有人共同空闲/ });
+    const tuesdaySecond = screen.getByRole("button", { name: /周二.*08:55–09:40，(已过去，)?所有人共同空闲/ });
     expect(document.activeElement).toBe(tuesdaySecond);
 
     await user.click(tuesdaySecond);
@@ -127,7 +127,7 @@ describe("common availability interaction regression", () => {
     expect(screen.getByRole("group", { name: "选择星期" })).toBeTruthy();
     expect(screen.getByRole("navigation", { name: "移动端主导航" }).querySelectorAll("a")).toHaveLength(4);
     await user.click(screen.getByRole("button", { name: "周一9/14" }));
-    expect(screen.getByRole("button", { name: /周一.*08:00–08:45，所有人共同空闲/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /周一.*08:00–08:45，(已过去，)?所有人共同空闲/ })).toBeTruthy();
   });
 
   it("recovers from a failed group request through the visible retry action", async () => {
@@ -165,7 +165,7 @@ describe("common availability interaction regression", () => {
     render(<CommonAvailability />);
 
     await user.click(await screen.findByRole("button", { name: "周总览" }));
-    expect(await screen.findByRole("button", { name: /周一.*08:00–08:45，所有人共同空闲/ })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /周一.*08:00–08:45，(已过去，)?所有人共同空闲/ })).toBeTruthy();
     const resultRegion = document.querySelector<HTMLElement>(".availability-results");
     expect(resultRegion?.querySelectorAll(".slot-count")).toHaveLength(14);
 
