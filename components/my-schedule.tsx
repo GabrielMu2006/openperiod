@@ -244,7 +244,8 @@ export function MySchedule() {
 
   function markBusyFromCell(weekdayIndex: number, period: number) {
     if (Date.now() - lastScrollAtRef.current < 250) return;
-    setSelection({ type: "busy", prefill: { weekday: WEEKDAYS[weekdayIndex], startPeriod: period, endPeriod: period + 1 } });
+    // 最后一节不再预填出越界节次：结束节次 clamp 在实际作息行数内（T1.1）
+    setSelection({ type: "busy", prefill: { weekday: WEEKDAYS[weekdayIndex], startPeriod: period, endPeriod: Math.min(period + 1, schedulePeriodCount(mySchedule)) } });
   }
 
   async function refreshAndClose() {

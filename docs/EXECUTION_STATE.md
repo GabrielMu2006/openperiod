@@ -2,14 +2,14 @@
 
 ```md
 Round: R1
-Current phase: P0 (Discovery)
-Current task: T0.6 报告与批准请求
-Status: blocked  # blocked on: Gate 0 — 等待 owner 批准 UNCERTAINTY_REPORT（U1–U9）
-Last commit: ed070a6 (docs: discovery reports — Gate 0)
-Tests: pnpm typecheck ✅ (2026-10-17) / pnpm test ✅ 36 files 182 tests (2026-10-17)
-Blockers: Gate 0 owner 批准；P6 另需：备份基线（U1-B）+ 迁移/部署单独授权
-Decisions used: D1–D4 已固定；U1–U9 见 docs/UNCERTAINTY_REPORT.md（推荐已给出，待批）
-Next: owner 批准后进入 P1，顺序 T1.1 → T1.2 → T1.3 → T1.4 → T1.5 → T1.6 → T1.7 → T1.8 → T1.9（Gate 1）→ P2（需 U2+U8 批准）→ P3（需 U3 批准）→ P4 → P5
+Current phase: P1
+Current task: T1.1 最后一节忙碌 + 服务端节次校验
+Status: in_progress
+Last commit: 1912990 (docs: record Gate 0 commit sha in execution state)
+Tests: pnpm typecheck ✅ / pnpm test ✅ 36 files 182 tests（Gate 0 基线，2026-10-17）
+Blockers: none（owner 已于 2026-10-17 批准 U1–U9 按推荐执行；P6 生产操作仍需届时单独授权）
+Decisions used: D1–D4 固定；U1–U9 全部按推荐批准（含 U1-B 服务器备份授权、U2 快照列、U3 409 拒绝、U8 手写迁移）
+Next: T1.1 → T1.2 → … → T1.9（Gate 1）→ P2 → P3 → P4 → P5
 Updated: 2026-10-17T23:59:00+08:00
 ```
 

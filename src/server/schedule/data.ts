@@ -40,6 +40,21 @@ function assertWeeksInSemester(weeks: number[], weekCount: number) {
   }
 }
 
+// 节次必须落在用户当前作息的行数内：DB 的 CHECK 只是静态 1..16，
+// 10/12 节等短作息的越界只能在应用层按实际行数拒绝，否则共同空闲会静默跳过。
+async function assertPeriodsWithinSchedule(
+  userId: string,
+  semester: { scheduleId: string | null; academicYear: string; semester: string },
+  periods: { startPeriod: number; endPeriod: number }[],
+) {
+  const customRows = semester.scheduleId === "custom"
+    ? await getUserCustomRows(userId, semester.academicYear, semester.semester)
+    : null;
+  const { rows } = scheduleFromSemester({ scheduleId: semester.scheduleId, customSchedule: customRows });
+  const overflow = periods.find((period) => period.startPeriod < 1 || period.endPeriod > rows.length);
+  if (overflow) throw new HttpError(400, `节次超出当前作息范围（共 ${rows.length} 节）`);
+}
+
 export async function getMySchedule(userId: string, requestedWeek?: number) {
   const db = getDatabase();
   const semester = await ensureUserSemester(userId);
@@ -123,6 +138,7 @@ export async function createCourse(userId: string, input: CourseInput) {
   const db = getDatabase();
   const semester = await ensureUserSemester(userId);
   for (const meeting of input.meetings) assertWeeksInSemester(meeting.weeks, semester.weekCount);
+  await assertPeriodsWithinSchedule(userId, semester, input.meetings);
   return db.transaction(async (tx) => {
     const [course] = await tx.insert(courses).values({
       userId, semesterId: semester.id, name: input.name,
@@ -141,6 +157,7 @@ export async function updateCourse(userId: string, courseId: string, input: Cour
   const db = getDatabase();
   const semester = await ensureUserSemester(userId);
   for (const meeting of input.meetings) assertWeeksInSemester(meeting.weeks, semester.weekCount);
+  await assertPeriodsWithinSchedule(userId, semester, input.meetings);
   await db.transaction(async (tx) => {
     const [course] = await tx.update(courses).set({
       name: input.name, instructor: input.instructor || null, location: input.location || null,
@@ -231,6 +248,7 @@ export async function setSemesterConfirmedEmpty(userId: string, confirmed: boole
 export async function createBusyBlock(userId: string, input: BusyInput) {
   const semester = await ensureUserSemester(userId);
   assertWeeksInSemester(input.weeks, semester.weekCount);
+  await assertPeriodsWithinSchedule(userId, semester, [input]);
   const [block] = await getDatabase().insert(busyBlocks).values({
     userId, semesterId: semester.id, kind: input.kind, title: input.title || null,
     weekday: weekdayNumber[input.weekday], startPeriod: input.startPeriod,
@@ -243,6 +261,7 @@ export async function createBusyBlock(userId: string, input: BusyInput) {
 export async function updateBusyBlock(userId: string, busyId: string, input: BusyInput) {
   const semester = await ensureUserSemester(userId);
   assertWeeksInSemester(input.weeks, semester.weekCount);
+  await assertPeriodsWithinSchedule(userId, semester, [input]);
   const [block] = await getDatabase().update(busyBlocks).set({
     kind: input.kind, title: input.title || null, weekday: weekdayNumber[input.weekday],
     startPeriod: input.startPeriod, endPeriod: input.endPeriod, weeks: input.weeks,
