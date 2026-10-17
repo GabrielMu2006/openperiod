@@ -5,7 +5,7 @@ Round: R1
 Current phase: P0 (Discovery)
 Current task: T0.6 报告与批准请求
 Status: blocked  # blocked on: Gate 0 — 等待 owner 批准 UNCERTAINTY_REPORT（U1–U9）
-Last commit: 3615ca2 (docs: discovery reports — Gate 0)
+Last commit: ed070a6 (docs: discovery reports — Gate 0)
 Tests: pnpm typecheck ✅ (2026-10-17) / pnpm test ✅ 36 files 182 tests (2026-10-17)
 Blockers: Gate 0 owner 批准；P6 另需：备份基线（U1-B）+ 迁移/部署单独授权
 Decisions used: D1–D4 已固定；U1–U9 见 docs/UNCERTAINTY_REPORT.md（推荐已给出，待批）
