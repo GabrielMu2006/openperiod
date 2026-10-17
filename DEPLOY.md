@@ -150,6 +150,19 @@ node --env-file=.env scripts/apply-semester-config.mjs 2027-03-01 20 Asia/Shangh
 
 账号和群组没有管理写接口。反馈列表允许项目所有者切换“已处理”状态；这项写入只修改反馈记录，不修改用户、课表或群组。
 
+## 备份与恢复运维基线（2026-10-18 建立）
+
+- **自动备份**：服务器 cron `30 3 * * * /opt/openperiod/backup-db.sh >> /var/log/openperiod-backup.log 2>&1`，每天 03:30 用 `pg_dump -Fc` 备份到 `/opt/openperiod/backups/`，保留最近 14 份；脚本以 postgres 容器自身的 `POSTGRES_USER/POSTGRES_DB` 取连接参数，不落盘任何口令。
+- **恢复演练**：2026-10-18 已把当日备份恢复到同容器临时库 `op_restore_drill_tmp`，核对 `users=38 / groups=13 / courses=91 / migrations=14` 与生产一致后删除临时库。今后每次调整备份链路应重做一次。
+- **恢复命令**（把 `<dump>` 换成备份文件名）：
+  ```bash
+  docker exec openperiod-postgres-1 sh -c 'createdb -U $POSTGRES_USER <目标库>'
+  docker exec -i openperiod-postgres-1 sh -c 'pg_restore -U $POSTGRES_USER -d <目标库> --no-owner --no-privileges' < /opt/openperiod/backups/<dump>
+  ```
+- **已知限制**：备份与数据库同机。建议尽快追加异机/对象存储副本（如阿里云 OSS 生命周期同步）；在此之前，备份只能抵御误操作，不能抵御整机故障。
+- **健康检查**：`GET /api/health` 返回 `{status, db, postgres}`，数据库不可达时 503，`no-store`；可接入外部 uptime 探测。
+- **生产迁移流程**（以 `0014_group_time_axis` 为例）：备份并确认可恢复 → 把 `drizzle/0014_group_time_axis.sql` 逐条经 `docker exec -i openperiod-postgres-1 psql -U $POSTGRES_USER -d $POSTGRES_DB` 执行 → 核对 `drizzle.__drizzle_migrations` 计数 +1 与新列存在 → 再部署依赖该 schema 的代码。迁移全部为增量可空变更，回滚 = 部署上一版代码（列保留无害）；迁移执行失败则恢复备份。
+
 ## 上线后验收
 
 1. HTTPS、Host、代理头、HSTS 和 Secure Cookie 符合前述清单。
