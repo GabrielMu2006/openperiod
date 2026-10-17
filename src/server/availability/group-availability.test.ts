@@ -135,21 +135,35 @@ describe("群组共同空闲按成员自己的教学周匹配「不去」（AV-0
     expect(availability.freeIntervals.monday).toEqual([{ startMin: 570, endMin: 1290 }]);
   });
 
-  it("未知课表成员不再被算作全天空闲（AV-03）", async () => {
-    // 第 3 周成员课程 08:00–09:30；第 1 节成员忙碌、第 3 节成员空闲
+  it("未录入成员按空闲推定参与计算，不再卡住共同空闲（D4，改写自 AV-03）", async () => {
+    // 第 3 周成员课程 08:00–09:30；第 1 节成员忙碌、未录入成员推定空闲
     const availability = await getGroupAvailability(VIEWER, groupId, 3, [MEMBER, UNKNOWN]);
     expect(availability.unknownCount).toBe(1);
-    expect(availability.slots.monday["1"]).toMatchObject({ commonFree: false, freeCount: 0, unknownCount: 1 });
-    expect(availability.slots.monday["3"]).toMatchObject({ commonFree: false, freeCount: 1, unknownCount: 1 });
-    // 空档仍按已录入成员计算，但接口明示有未知成员存在
+    expect(availability.slots.monday["1"]).toMatchObject({ commonFree: false, freeCount: 1, unknownCount: 1 });
+    // 第 3 节两人都空闲：未录入成员按推定空闲参与，「大家都有空」成立
+    expect(availability.slots.monday["3"]).toMatchObject({ commonFree: true, freeCount: 2, unknownCount: 1 });
+    // 空档按全部所选成员的忙碌并集计算（未录入成员没有忙碌区间）
     expect(availability.freeIntervals.monday).toEqual([{ startMin: 570, endMin: 1290 }]);
 
     const details = await getGroupAvailabilityDetails(VIEWER, groupId, 3, "monday", 3, [MEMBER, UNKNOWN]);
     expect(details.unknownCount).toBe(1);
-    expect(details.commonFree).toBe(false);
-    expect(details.details.find((detail) => detail.userId === UNKNOWN)).toMatchObject({ free: false, unknown: true });
+    expect(details.commonFree).toBe(true);
+    expect(details.freeCount).toBe(2);
+    expect(details.details.find((detail) => detail.userId === UNKNOWN)).toMatchObject({ free: true, unknown: true });
     expect(details.details.find((detail) => detail.userId === MEMBER)).toMatchObject({ free: true });
     expect(details.details.find((detail) => detail.userId === MEMBER)?.unknown).toBeFalsy();
+  });
+
+  it("仅未录入成员被选中时：全部时段按空闲推定（D4）", async () => {
+    const availability = await getGroupAvailability(VIEWER, groupId, 3, [UNKNOWN]);
+    expect(availability.unknownCount).toBe(1);
+    expect(availability.slots.monday["1"]).toMatchObject({ commonFree: true, freeCount: 1, unknownCount: 1 });
+    expect(availability.freeIntervals.monday).toEqual([{ startMin: 480, endMin: 1290 }]);
+
+    const details = await getGroupAvailabilityDetails(VIEWER, groupId, 3, "monday", 1, [UNKNOWN]);
+    expect(details.commonFree).toBe(true);
+    expect(details.freeCount).toBe(1);
+    expect(details.details[0]).toMatchObject({ free: true, unknown: true });
   });
 
   it("已确认无课的成员按有空参与，可与其他成员共同空闲（AV-03）", async () => {

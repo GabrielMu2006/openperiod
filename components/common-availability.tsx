@@ -342,10 +342,12 @@ export function CommonAvailability() {
     const stateText = loading
       ? "正在计算"
       : pct === 1
-        ? "所有人共同空闲"
+        ? unknown
+          ? `所有人都有空（含 ${unknown} 位未录入，按空闲推定）`
+          : "所有人共同空闲"
         : pct === 0 && unknown === 0
           ? "没人有空"
-          : `${info!.selectedUsers} 人中 ${info!.freeCount} 人有空${unknown ? `，另有 ${unknown} 人待确认` : ""}`;
+          : `${info!.selectedUsers} 人中 ${info!.freeCount} 人有空${unknown ? `，含 ${unknown} 人未录入（按空闲推定）` : ""}`;
     const ariaLabel = `周${weekdayLabels[weekday]}${dateLabel(activeGroup!.semester.startDate, week, weekdayIndex)} ${timeText}，${past ? "已过去，" : ""}${stateText}`;
     return <button
       type="button"
@@ -427,7 +429,7 @@ export function CommonAvailability() {
             <div className="member-chips">{(members.length > 6 && !membersExpanded ? members.slice(0, 5) : members).map((member) => {
               const selected = selectedIds.includes(member.id);
               const state = memberState(member);
-              return <button type="button" className={selected ? "selected" : ""} aria-pressed={selected} title={state === "unrecorded" ? "该成员尚未录入课表，TA 的有空状态待确认" : state === "confirmedEmpty" ? "该成员已确认本学期无课，按有空参与" : undefined} onClick={() => toggleMember(member.id)} key={member.id}>{selected && <span><Check className="ui-icon" weight="bold" /></span>}{member.nickname}{member.scheduleId && member.scheduleId !== "pku" && <em className="chip-flag">{member.scheduleId === "custom" ? "自定义" : getScheduleById(member.scheduleId).school}</em>}{state === "unrecorded" && <em className="chip-flag">未录</em>}{state === "confirmedEmpty" && <em className="chip-flag">无课</em>}</button>;
+              return <button type="button" className={selected ? "selected" : ""} aria-pressed={selected} title={state === "unrecorded" ? "该成员尚未录入课表，按「空闲（推定）」参与计算" : state === "confirmedEmpty" ? "该成员已确认本学期无课，按有空参与" : undefined} onClick={() => toggleMember(member.id)} key={member.id}>{selected && <span><Check className="ui-icon" weight="bold" /></span>}{member.nickname}{member.scheduleId && member.scheduleId !== "pku" && <em className="chip-flag">{member.scheduleId === "custom" ? "自定义" : getScheduleById(member.scheduleId).school}</em>}{state === "unrecorded" && <em className="chip-flag">未录</em>}{state === "confirmedEmpty" && <em className="chip-flag">无课</em>}</button>;
             })}{members.length > 6 && <button type="button" className="members-toggle" aria-expanded={membersExpanded} onClick={() => setMembersExpanded((value) => !value)}>{membersExpanded ? "收起" : `全部 ${members.length} 人`}</button>}</div>
           </div>
 
@@ -483,7 +485,7 @@ export function CommonAvailability() {
                   </ul>
                 </div>
               )}
-              {grid && unrecordedCount > 0 && <p className="completeness-note">注意：{unrecordedCount} 位所选成员尚未录入课表且未确认无课，TA 们不计入「大家都有空」，相关时段按「待确认」标注。</p>}
+              {grid && unrecordedCount > 0 && <p className="completeness-note">含 {unrecordedCount} 位未录入成员：TA 们按「空闲（推定）」参与计算，结论存在不确定性，可取消勾选以排除。</p>}
             </section>
 
             {grid && (
@@ -492,7 +494,7 @@ export function CommonAvailability() {
                   <div className="free-runs-heading">
                     <div><h2 id="free-runs-title">推荐空档</h2><p>从本周结果中整理，可直接筛选并复制时间。</p></div>
                     <span>{visibleRuns.length} 段</span>
-                    {grid.unknownCount > 0 && <small className="runs-caveat">基于已录入成员计算，另有 {grid.unknownCount} 人待确认</small>}
+                    {grid.unknownCount > 0 && <small className="runs-caveat">含 {grid.unknownCount} 位未录入成员（按空闲推定）</small>}
                   </div>
                   <div className="free-runs-filters">
                     <div className="run-day-chips" role="group" aria-label="按星期筛选">
@@ -517,7 +519,7 @@ export function CommonAvailability() {
                       const endRow = gridRows.find((row) => row.endMin === run.endMin);
                       const runKey = `${run.weekday}-${run.startMin}`;
                       const claim = grid.unknownCount > 0
-                        ? `已录入成员都有空（另有 ${grid.unknownCount} 人待确认）`
+                        ? `所有人都有空（含 ${grid.unknownCount} 位未录入，按空闲推定）`
                         : "大家都有空";
                       const copyLabel = `${longDateLabel(activeGroup.semester.startDate, week, weekdayIndex)}（周${weekdayLabels[run.weekday]}）${range} ${claim} · 来自课隙 OpenPeriod`;
                       return <li key={runKey}>
@@ -540,9 +542,9 @@ export function CommonAvailability() {
           <p className="eyebrow">SLOT DETAIL</p>
           <h2 id="slot-title">周{weekdayLabels[selectedSlot.weekday]} · {slotDetailRange || "钟点时段"}</h2>
           {activeGroup && <p className="detail-meta">{longDateLabel(activeGroup.semester.startDate, week, slotDetailWeekdayIndex)}（周{weekdayLabels[selectedSlot.weekday]}）{slotDetailRow?.label ? ` · ${slotDetailRow.label}` : ""}</p>}
-          <div className={selectedSlot.slot.commonFree ? "detail-summary free" : "detail-summary"}><strong>{selectedSlot.slot.freeCount} / {selectedSlot.slot.selectedUsers}</strong><span>{selectedSlot.slot.commonFree ? "全部有空" : `人有空${selectedSlot.slot.unknownCount ? ` · 另有 ${selectedSlot.slot.unknownCount} 人待确认` : ""}`}</span></div>
-          {unrecordedCount > 0 && <p className="detail-note">注意：{unrecordedCount} 位所选成员尚未录入课表且未确认无课，TA 们不计入有空结论。</p>}
-          <ul>{selectedSlot.slot.details.map((detail) => <li key={detail.userId}><span className={detail.unknown ? "status-unknown" : detail.free ? "status-free" : "status-busy"}>{detail.unknown ? <Question className="ui-icon" weight="bold" /> : detail.free ? <Check className="ui-icon" weight="bold" /> : <Circle className="ui-icon" weight="fill" />}</span><strong>{detail.nickname}</strong><small>{detail.unknown ? "课表待确认" : detail.free ? "空闲" : detail.label}</small></li>)}</ul>
+          <div className={selectedSlot.slot.commonFree ? "detail-summary free" : "detail-summary"}><strong>{selectedSlot.slot.freeCount} / {selectedSlot.slot.selectedUsers}</strong><span>{selectedSlot.slot.commonFree ? (selectedSlot.slot.unknownCount ? "全部有空（含未录入推定）" : "全部有空") : `人有空${selectedSlot.slot.unknownCount ? ` · 含 ${selectedSlot.slot.unknownCount} 人未录入（按空闲推定）` : ""}`}</span></div>
+          {unrecordedCount > 0 && <p className="detail-note">含 {unrecordedCount} 位未录入成员：TA 们按「空闲（推定）」参与计算，结论存在不确定性。</p>}
+          <ul>{selectedSlot.slot.details.map((detail) => <li key={detail.userId}><span className={detail.unknown ? "status-unknown" : detail.free ? "status-free" : "status-busy"}>{detail.unknown ? <Question className="ui-icon" weight="bold" /> : detail.free ? <Check className="ui-icon" weight="bold" /> : <Circle className="ui-icon" weight="fill" />}</span><strong>{detail.nickname}</strong><small>{detail.unknown ? "推定有空（未录入）" : detail.free ? "空闲" : detail.label}</small></li>)}</ul>
           <div className="detail-actions"><button type="button" className="copy-time" onClick={() => copyRunText(`detail-${selectedSlot.weekday}-${selectedSlot.period}`, `${longDateLabel(activeGroup!.semester.startDate, week, slotDetailWeekdayIndex)}（周${weekdayLabels[selectedSlot.weekday]}）${slotDetailRange}，${selectedSlot.slot.freeCount}/${selectedSlot.slot.selectedUsers} 人有空${selectedSlot.slot.unknownCount ? `（另有 ${selectedSlot.slot.unknownCount} 人待确认）` : ""} · 来自课隙 OpenPeriod`)}>{copiedKey === `detail-${selectedSlot.weekday}-${selectedSlot.period}` && <Check className="ui-icon" weight="bold" />} {copiedKey === `detail-${selectedSlot.weekday}-${selectedSlot.period}` ? "已复制" : "复制时间信息"}</button></div>
           <p className="privacy-hint">私人忙碌标题与“本周不去”状态不会对其他成员公开。</p>
         </section>

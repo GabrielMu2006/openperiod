@@ -400,9 +400,9 @@ export async function getGroupAvailability(
 ) {
   const { groupSchedule, members } = await loadAuthorizedGroupSchedule(viewerId, groupId, selectedUserIds, week);
   const gridRows = buildDisplayGrid(groupSchedule, members);
-  // 未知成员（未录入且未确认无课）不计入有空结论，避免传递过强确定性（AV-03）
-  const knownMembers = members.filter((member) => member.state !== "unrecorded");
-  const unknownCount = members.length - knownMembers.length;
+  // D4：未录入（且未确认无课）的成员按空闲推定参与计算，不再卡住「大家都有空」；
+  // unknownCount 继续返回，供 UI 标注「含 N 位未录入」。
+  const unknownCount = members.filter((member) => member.state === "unrecorded").length;
   const slots: Record<string, Record<string, { commonFree: boolean; freeCount: number; selectedUsers: number; unknownCount: number }>> = {};
 
   for (const weekday of WEEKDAYS) {
@@ -410,11 +410,11 @@ export async function getGroupAvailability(
     for (const row of gridRows) {
       const rowStart = row.startMin;
       const rowEnd = row.endMin;
-      const freeCount = knownMembers.filter(
+      const freeCount = members.filter(
         (member) => !member.ranges[weekday].some((range) => intersects(rowStart, rowEnd, range.startMin, range.endMin)),
       ).length;
       slots[weekday][String(row.period)] = {
-        commonFree: selectedUserIds.length > 0 && unknownCount === 0 && freeCount === members.length,
+        commonFree: selectedUserIds.length > 0 && freeCount === members.length,
         freeCount,
         selectedUsers: selectedUserIds.length,
         unknownCount,
@@ -422,15 +422,15 @@ export async function getGroupAvailability(
     }
   }
 
-  // 共同空档按真实钟点轴计算：已录入成员忙碌并集在显示网格范围内的补集，
+  // 共同空档按真实钟点轴计算：全部所选成员（含未录入推定空闲者）忙碌并集的补集，
   // 网格行之间的午间/课间同样经过检查，不会被相邻空闲格子跨越（AV-02）。
   const axisStart = Math.min(...gridRows.map((row) => row.startMin));
   const axisEnd = Math.max(...gridRows.map((row) => row.endMin));
   const freeIntervals = {} as Record<Weekday, MinuteInterval[]>;
   for (const weekday of WEEKDAYS) {
-    const busy = knownMembers.flatMap((member) =>
+    const busy = members.flatMap((member) =>
       member.ranges[weekday].map((range) => ({ startMin: range.startMin, endMin: range.endMin })));
-    freeIntervals[weekday] = selectedUserIds.length > 0 && knownMembers.length > 0
+    freeIntervals[weekday] = selectedUserIds.length > 0 && members.length > 0
       ? commonFreeIntervals(busy, axisStart, axisEnd)
       : [];
   }
@@ -466,8 +466,9 @@ export async function getGroupAvailabilityDetails(
   const rowEnd = row.endMin;
 
   const details = members.map((member) => {
+    // D4：未录入成员按空闲推定（unknown: true 供 UI 标注「推定有空（未录入）」）
     if (member.state === "unrecorded") {
-      return { userId: member.userId, nickname: member.nickname, free: false, unknown: true };
+      return { userId: member.userId, nickname: member.nickname, free: true, unknown: true };
     }
     const busyRange = member.ranges[weekday].find((range) => intersects(rowStart, rowEnd, range.startMin, range.endMin));
     if (!busyRange) return { userId: member.userId, nickname: member.nickname, free: true };
@@ -491,7 +492,7 @@ export async function getGroupAvailabilityDetails(
     week,
     weekday,
     period,
-    commonFree: selectedUserIds.length > 0 && unknownCount === 0 && freeCount === details.length,
+    commonFree: selectedUserIds.length > 0 && freeCount === details.length,
     freeCount,
     selectedUsers: selectedUserIds.length,
     unknownCount,
