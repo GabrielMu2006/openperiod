@@ -2276,6 +2276,47 @@ const A_CLASS_PRESETS: SchedulePreset[] = [
       { period: 15, start: "21:00", end: "21:40" },
     ],
   },
+  // ── 向导提交收录（2026-12）：以下两所来自用户在「自定义学校作息」向导提交的学校候选，
+  // 项目所有者已在管理页审核通过。节次时间取自提交内容，未对照学校官方作息逐节核验；
+  // 如与实际不符请在「课表信息」页反馈或改用自定义作息。行数与顺序必须和提交时的自定义网格一致：
+  // 管理页「完成迁移」按节次号把提交者的课程原样搬到这里的预设。
+  // 中北大学：9 小节制（上午 4 + 下午 4，每节 45 分钟；第 9 节为 19:00–21:35 的晚间整段）。
+  {
+    id: "nuc",
+    school: "中北大学",
+    kind: "period",
+    rows: [
+      { period: 1, start: "08:00", end: "08:45" },
+      { period: 2, start: "08:55", end: "09:40" },
+      { period: 3, start: "10:10", end: "10:55" },
+      { period: 4, start: "11:05", end: "11:50" },
+      { period: 5, start: "14:00", end: "14:45" },
+      { period: 6, start: "14:55", end: "15:40" },
+      { period: 7, start: "16:10", end: "16:55" },
+      { period: 8, start: "17:05", end: "17:50" },
+      { period: 9, start: "19:00", end: "21:35" },
+    ],
+  },
+  // 山东医药大学：12 小节制（上午 5 + 下午 4 + 晚间 3，每节 40 分钟）。
+  {
+    id: "sdmu",
+    school: "山东医药大学",
+    kind: "period",
+    rows: [
+      { period: 1, start: "08:00", end: "08:40" },
+      { period: 2, start: "08:50", end: "09:30" },
+      { period: 3, start: "09:40", end: "10:20" },
+      { period: 4, start: "10:30", end: "11:10" },
+      { period: 5, start: "11:20", end: "12:00" },
+      { period: 6, start: "14:00", end: "14:40" },
+      { period: 7, start: "14:50", end: "15:30" },
+      { period: 8, start: "15:40", end: "16:20" },
+      { period: 9, start: "16:30", end: "17:10" },
+      { period: 10, start: "18:30", end: "19:10" },
+      { period: 11, start: "19:20", end: "20:00" },
+      { period: 12, start: "20:10", end: "20:50" },
+    ],
+  },
 ];
 
 const PRESETS: Record<string, SchedulePreset> = Object.fromEntries(

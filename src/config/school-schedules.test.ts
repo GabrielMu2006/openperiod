@@ -43,6 +43,15 @@ describe("school-schedules", () => {
     for (const preset of listSchedulePresets()) expectValidPreset(preset);
   });
 
+  it("向导提交收录的中北大学、山东医药大学可按预设 id 命中，行数与审核通过的提交一致", () => {
+    // 管理页「完成迁移」要求 getScheduleById(id).id === id，再按节次号原样搬课：
+    // 两份已通过的提交分别是 9 节和 12 节，预设行数必须相同，否则越界节次会在共同空闲里被静默跳过
+    expect(getScheduleById("nuc")).toMatchObject({ id: "nuc", school: "中北大学", kind: "period" });
+    expect(getScheduleById("nuc").rows).toHaveLength(9);
+    expect(getScheduleById("sdmu")).toMatchObject({ id: "sdmu", school: "山东医药大学", kind: "period" });
+    expect(getScheduleById("sdmu").rows).toHaveLength(12);
+  });
+
   it("未知或空的 scheduleId 回落到北大默认", () => {
     expect(getScheduleById(null)).toBe(DEFAULT_SCHEDULE);
     expect(getScheduleById("nope")).toBe(DEFAULT_SCHEDULE);
