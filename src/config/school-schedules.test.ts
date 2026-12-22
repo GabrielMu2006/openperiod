@@ -3,6 +3,7 @@ import {
   DEFAULT_SCHEDULE,
   MAX_PERIOD_COUNT,
   PKU_SCHEDULE,
+  findPresetBySchoolName,
   getScheduleById,
   getScheduleForSemester,
   listSchedulePresets,
@@ -50,6 +51,19 @@ describe("school-schedules", () => {
     expect(getScheduleById("nuc").rows).toHaveLength(9);
     expect(getScheduleById("sdmu")).toMatchObject({ id: "sdmu", school: "山东医药大学", kind: "period" });
     expect(getScheduleById("sdmu").rows).toHaveLength(12);
+  });
+
+  it("按学校名称唯一对应预设；名称对不上或同名有多套作息时不自动对应", () => {
+    // 管理页「学校候选」据此自动对应收录预设，项目所有者不必手填 id
+    expect(findPresetBySchoolName("中北大学")?.id).toBe("nuc");
+    expect(findPresetBySchoolName(" 山东医药大学 ")?.id).toBe("sdmu");
+    expect(findPresetBySchoolName("北京大学")).toBe(PKU_SCHEDULE);
+    expect(findPresetBySchoolName("测试学校（候选）")).toBeNull();
+    // 注册表里同名多套作息（夏/冬、校区）的学校必须退回手填，不能随便挑一套
+    const all = listSchedulePresets();
+    const duplicated = [...new Set(all.filter((preset) => all.filter((other) => other.school === preset.school).length > 1).map((preset) => preset.school))];
+    expect(duplicated.length).toBeGreaterThan(0);
+    for (const school of duplicated) expect(findPresetBySchoolName(school)).toBeNull();
   });
 
   it("未知或空的 scheduleId 回落到北大默认", () => {

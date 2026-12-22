@@ -2388,6 +2388,16 @@ export function listSchedulePresets(): SchedulePreset[] {
   return Object.values(PRESETS).sort((a, b) => a.school.localeCompare(b.school, "zh-Hans-CN"));
 }
 
+/**
+ * 按学校名称唯一对应一个预设（管理页「学校候选」据此自动对应收录预设，不必手填 id）。
+ * 名称对不上、或同名有多套作息（夏/冬、校区）时返回 null，由调用方退回手填。
+ */
+export function findPresetBySchoolName(schoolName: string): SchedulePreset | null {
+  const name = schoolName.trim();
+  const matches = Object.values(PRESETS).filter((preset) => preset.school === name);
+  return matches.length === 1 ? matches[0] : null;
+}
+
 /** scheduleId 为空或未知时回落到北大默认，保证存量用户与旧数据零感知 */
 export function getScheduleById(scheduleId?: string | null): SchedulePreset {
   if (!scheduleId) return PKU_SCHEDULE;

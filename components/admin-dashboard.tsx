@@ -1,6 +1,6 @@
 "use client";
 
-import { getScheduleById, listSchedulePresets } from "@/src/config/school-schedules";
+import { findPresetBySchoolName, getScheduleById, listSchedulePresets } from "@/src/config/school-schedules";
 import { ThemedSelect } from "@/components/themed-select";
 import { useCallback, useMemo, useState } from "react";
 
@@ -398,7 +398,13 @@ export function AdminDashboard() {
               <p className="admin-note">还没有收到学校候选。</p>
             ) : (
               <ul className="feedback-admin-list">
-                {submissionList!.items.map((item) => (
+                {submissionList!.items.map((item) => {
+                  // 学校名称与注册表里的预设同名且唯一时自动对应收录预设，不必手填 id；
+                  // 名称对不上或同名有多套作息时仍退回手填
+                  const matched = item.status === "approved" ? findPresetBySchoolName(item.schoolName) : null;
+                  const presetId = matched?.id ?? (releasePresetId[item.id] ?? "").trim();
+                  const target = matched ? `${matched.school}（${matched.id}）` : presetId;
+                  return (
                   <li key={item.id} className={item.status === "released" ? "handled" : ""}>
                     <div className="feedback-admin-head">
                       <strong>{item.schoolName}</strong>
@@ -414,14 +420,17 @@ export function AdminDashboard() {
                     )}
                     {item.status === "approved" && (
                       <div className="submission-actions">
-                        <input value={releasePresetId[item.id] ?? ""} onChange={(event) => setReleasePresetId((current) => ({ ...current, [item.id]: event.target.value }))} placeholder="代码里的预设 id，如 lzxk" aria-label="预设 id" style={{ maxWidth: 220 }} />
-                        <button type="button" disabled={submissionPendingId === item.id || !(releasePresetId[item.id] ?? "").trim()} onClick={() => { const presetId = (releasePresetId[item.id] ?? "").trim(); if (window.confirm(`确认已收录发版，并把提交者迁移到「${presetId}」？其课程将整体搬到新学校学期。`)) void submissionAction(item.id, { action: "release", presetId }); }}>完成迁移</button>
+                        {matched
+                          ? <span className="submission-preset">已对应预设「{matched.school}」（{matched.id}）</span>
+                          : <input value={releasePresetId[item.id] ?? ""} onChange={(event) => setReleasePresetId((current) => ({ ...current, [item.id]: event.target.value }))} placeholder="代码里的预设 id，如 lzxk" aria-label="预设 id" style={{ maxWidth: 220 }} />}
+                        <button type="button" disabled={submissionPendingId === item.id || !presetId} onClick={() => { if (window.confirm(`确认已收录发版，并把提交者迁移到「${target}」？其课程将整体搬到新学校学期。`)) void submissionAction(item.id, { action: "release", presetId }); }}>完成迁移</button>
                         <button type="button" disabled={submissionPendingId === item.id} onClick={() => void submissionAction(item.id, { action: "reject" })}>改回拒绝</button>
                       </div>
                     )}
                     {submissionError?.id === item.id && <p className="admin-error" role="alert">{submissionError.message}</p>}
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             )}
           </section>

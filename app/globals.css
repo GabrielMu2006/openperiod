@@ -903,6 +903,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .submission-actions input, .submission-actions button { min-height: 36px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-control-sm); background: var(--surface); font-size: 12.5px; }
 .submission-actions button { cursor: pointer; font-weight: 600; color: var(--text-secondary); }
 .submission-actions button:hover { color: var(--pku-red); border-color: var(--pku-red); }
+/* 自动对应到的收录预设：只读展示，虚线框区别于需要手填的输入框 */
+.submission-preset { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border: 1px dashed var(--border-strong); border-radius: var(--radius-control-sm); background: var(--surface); color: var(--text-secondary); font-size: 12.5px; }
 .submission-times { font-variant-numeric: tabular-nums; }
 .semester-form { display: grid; gap: 10px; }
 .semester-form .semester-facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 16px; }
