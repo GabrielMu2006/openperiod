@@ -116,6 +116,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .logo-mark::before { content: ""; order: 2; width: 6px; height: 6px; border-radius: 50%; background: #ffd66b; }
 .group-quick { min-height: 40px; padding: 0 14px; display: inline-flex; align-items: center; border: 1px solid var(--border); background: var(--surface); border-radius: 10px; color: var(--text-primary); cursor: pointer; }
 .group-quick span { color: var(--text-tertiary); margin-left: 12px; }
+/* 「群第 Y 周 · 你的第 X 周」：桌面由侧栏学期注记承载，窄屏顶栏承载 */
+.group-quick-weeks { display: none; min-height: 0; margin-left: 10px; padding-left: 10px; border-left: 1px solid var(--border); color: var(--text-tertiary); font-size: 12px; font-weight: 400; white-space: nowrap; }
 .avatar { width: 36px; height: 36px; border: 0; border-radius: 50%; display: grid; place-items: center; color: white; background: var(--brand-800); font-weight: 700; text-decoration: none; cursor: pointer; }
 .topbar-end { position: relative; margin-left: auto; display: flex; align-items: center; gap: 14px; }
 .avatar-menu { position: absolute; right: 0; top: calc(100% + 12px); z-index: 60; min-width: 216px; padding: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-card); display: grid; }
@@ -450,6 +452,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .sidebar a:not(.active) { color: transparent; font-size: 0; }
   .sidebar a.active { color: transparent; font-size: 0; }
   .semester-note { display: none; }
+  .group-quick-weeks { display: inline-flex; }
 }
 
 @media (max-width: 639px) {
@@ -461,7 +464,9 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .logo-mark { width: 30px; height: 30px; }
   .logo-mark i { width: 6px; height: 15px; }
   .logo-mark::before { width: 5px; height: 5px; }
-  .group-quick { display: none; }
+  /* 窄屏保留群名与两组周次（SCH-05）：压缩内边距而不是整体隐藏 */
+  .group-quick { max-width: calc(100vw - 120px); padding: 0 10px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .group-quick-weeks { margin-left: 8px; padding-left: 8px; }
   .avatar { width: 34px; height: 34px; }
   .sidebar { display: none; }
   .main-content { padding: 23px 16px 28px; }
@@ -1195,6 +1200,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .group-time-axis .axis-note { font-size: 12px; color: var(--text-tertiary, #8a8779); margin: 0 0 10px; }
 .group-time-axis .axis-grid { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .group-time-axis .axis-grid label { display: grid; gap: 4px; font-size: 12px; }
+.group-time-axis .axis-timezone { display: inline-flex; align-items: center; min-height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-secondary); font-size: 12px; }
 .group-time-axis .axis-row { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 6px; }
 .group-time-axis .axis-rows > button { margin-top: 4px; }
 .group-time-axis .axis-preview { font-size: 13px; margin: 8px 0; }

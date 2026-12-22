@@ -49,15 +49,15 @@ describe("GroupTimeAxisForm（D1 / T2.4）", () => {
     expect(onSaved).not.toHaveBeenCalled();
   });
 
-  it("确认后 PUT 群组时间轴并触发刷新", async () => {
+  it("确认后 PUT 群组时间轴并触发刷新；时区固定北京时间不可改", async () => {
     const onSaved = vi.fn();
     const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       expect(String(input)).toBe("/api/groups/g1/time-axis");
       expect(init?.method).toBe("PUT");
       expect(JSON.parse(String(init?.body))).toMatchObject({
-        startDate: "2026-10-12", weekCount: 8, timezone: "UTC",
+        startDate: "2026-10-12", weekCount: 8, timezone: "Asia/Shanghai",
       });
-      return jsonResponse({ timeAxis: { startDate: "2026-10-12", weekCount: 8, timezone: "UTC" } });
+      return jsonResponse({ timeAxis: { startDate: "2026-10-12", weekCount: 8, timezone: "Asia/Shanghai" } });
     });
     vi.stubGlobal("fetch", fetchMock);
     vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -65,7 +65,9 @@ describe("GroupTimeAxisForm（D1 / T2.4）", () => {
 
     fireEvent.change(screen.getByLabelText("开学日"), { target: { value: "2026-10-12" } });
     fireEvent.change(screen.getByLabelText("周数"), { target: { value: "8" } });
-    fireEvent.change(screen.getByLabelText("时区"), { target: { value: "UTC" } });
+    // 时区不再是输入框：界面上只有「北京时间」的静态说明
+    expect(screen.queryByLabelText("时区")).toBeNull();
+    expect(screen.getByText("北京时间（Asia/Shanghai）")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "保存群组时间轴" }));
 
     await waitFor(() => expect(onSaved).toHaveBeenCalled());

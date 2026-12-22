@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight } from "@phosphor-icons/react";
+import { ArrowRight, Check, Copy } from "@phosphor-icons/react";
 import { AppShell } from "@/components/app-shell";
 import { GroupTimeAxisForm } from "@/components/group-time-axis-form";
 import { LoadingState } from "@/components/loading-state";
@@ -28,6 +28,31 @@ interface GroupDTO {
 
 const privacyLabels: Record<number, string> = { 0: "仅忙 / 闲", 1: "课程名称", 2: "完整课程" };
 
+// 复制邀请链接（/join/{code}）：浏览器拒绝自动复制时退回可全选的输入框
+async function copyInviteLink(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch { /* 继续尝试兜底 */ }
+  try {
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.style.position = "fixed";
+    textarea.style.opacity = "0";
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand("copy");
+    textarea.remove();
+    if (ok) return true;
+  } catch { /* 继续尝试兜底 */ }
+  try {
+    window.prompt("浏览器未允许自动复制，请全选下面的文字手动复制：", text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function readError(response: Response, fallback: string) {
   const body = await response.json().catch(() => null) as { error?: string } | null;
   return body?.error ?? fallback;
@@ -41,6 +66,7 @@ export function GroupsDashboard() {
   const [updating, setUpdating] = useState("");
   const [managingId, setManagingId] = useState("");
   const [nameDraft, setNameDraft] = useState("");
+  const [copiedGroupId, setCopiedGroupId] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -180,6 +206,14 @@ export function GroupsDashboard() {
           <>
             <div className="invite-row">
               <span>邀请码</span><strong>{group.inviteCode}</strong>
+              <button
+                type="button"
+                aria-label={`复制 ${group.name} 的邀请链接`}
+                onClick={() => { void copyInviteLink(`${window.location.origin}/join/${group.inviteCode}`).then((ok) => { if (ok) { setCopiedGroupId(group.id); setTimeout(() => setCopiedGroupId((current) => (current === group.id ? "" : current)), 2000); } }); }}
+              >
+                {copiedGroupId === group.id && <Check className="ui-icon" weight="bold" />}
+                {copiedGroupId === group.id ? "已复制链接" : "复制邀请链接"}
+              </button>
               {group.role === "OWNER" && <button type="button" disabled={updating === `invite-${group.id}`} onClick={() => regenerate(group.id)}>{updating === `invite-${group.id}` ? "更新中" : "重新生成"}</button>}
             </div>
             <label className="group-privacy-row"><span>这个群组看到我的</span><ThemedSelect
@@ -244,7 +278,7 @@ export function GroupsDashboard() {
         <div className="groups-heading"><div><p className="eyebrow">GROUPS</p><h1>群组</h1><p>和熟悉的人共享忙闲状态，课程细节由你决定。</p></div><div><a href="/join">输入邀请码</a><a className="primary-action" href="/groups/new">创建群组</a></div></div>
         {error && <div className="page-error" role="alert">{error}<button type="button" onClick={() => { setError(""); setReloadKey((key) => key + 1); }}>重试</button></div>}
         {groups === null && !error ? <div className="groups-grid"><div className="group-card loading-panel"><LoadingState label="正在加载群组…" compact /></div></div> : null}
-        {groups !== null && activeGroups.length === 0 ? <section className="workspace empty-state"><span className="logo-mark"><i /><i /></span><h2>还没有使用中的群组</h2><p>创建一个群组，或者输入朋友的邀请码。</p></section> : null}
+        {groups !== null && activeGroups.length === 0 ? <section className="workspace empty-state"><span className="logo-mark"><i /><i /></span><h2>还没有使用中的群组</h2><p>创建一个群组，或者输入朋友的邀请码。</p><div className="empty-actions"><a className="primary-action" href="/groups/new">创建群组</a><a href="/join">输入邀请码</a></div></section> : null}
         {activeGroups.length > 0 && <section><h2 className="groups-section-title">使用中的群组</h2><div className="groups-grid">{activeGroups.map(renderGroup)}</div></section>}
         {archivedGroups.length > 0 && <section className="archived-groups"><h2 className="groups-section-title">已归档</h2><div className="groups-grid">{archivedGroups.map(renderGroup)}</div></section>}
       </div>

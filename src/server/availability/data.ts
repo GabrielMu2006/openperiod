@@ -58,6 +58,8 @@ export interface MemberBusyContext {
   /** 成员作息行；超出群组作息覆盖范围时可生成钟点追加行 */
   scheduleRows: ScheduleTimeRow[];
   state: MemberScheduleState;
+  /** 群查看周的各天是否落在成员自己的学期之外（成员周 <1 或 >memberWeekCount，SCH-04） */
+  outOfSemesterDays: Record<Weekday, boolean>;
 }
 interface ScheduleTimeRow { startMin: number; endMin: number; timeText: string }
 
@@ -73,21 +75,27 @@ export function buildMemberRanges(options: {
   busyBlocks: { weekday: number; startPeriod: number; endPeriod: number; weeks: number[] }[];
   /** 课程时段 ID → 「不去」的成员教学周集合；跳过只作用于对应周 */
   skipsByMeeting: Map<string, Set<number>>;
-}): { ranges: Record<Weekday, BusyRange[]>; scheduleRows: ScheduleTimeRow[] } {
+}): { ranges: Record<Weekday, BusyRange[]>; scheduleRows: ScheduleTimeRow[]; outOfSemesterDays: Record<Weekday, boolean> } {
   const { memberSchedule, memberStartDate, memberWeekCount, groupStartDate, viewWeek } = options;
   // D2：两侧都按「开学日所在自然周的周一」对齐，非周一开学日不再错位周次
   const base = weekOneMonday(groupStartDate);
   const memberBase = weekOneMonday(memberStartDate);
   const ranges = emptyRanges();
+  const outOfSemesterDays = emptyOutOfSemesterDays();
   const scheduleRows: ScheduleTimeRow[] = memberSchedule.rows
     .map((row) => ({ startMin: toMinutes(row.start), endMin: toMinutes(row.end), timeText: row.start + "–" + row.end }));
-  if (base === null || memberBase === null) return { ranges, scheduleRows };
+  if (base === null || memberBase === null) return { ranges, scheduleRows, outOfSemesterDays };
 
   for (let weekdayIndex = 0; weekdayIndex < 7; weekdayIndex += 1) {
     const dayStart = base + ((viewWeek - 1) * 7 + weekdayIndex) * DAY_MS;
     const week = Math.floor((dayStart - memberBase) / (7 * DAY_MS)) + 1;
-    if (week < 1 || week > memberWeekCount) continue;
     const weekday = WEEKDAYS[weekdayIndex];
+    if (week < 1 || week > memberWeekCount) {
+      // 该日期不在成员学期内（学期未开始或已结束）：课表数据无法解释，不产生忙碌，
+      // 也不推定空闲——由调用方在共同空闲里剔除并标注（SCH-04），不并入 D4 的「未录入」。
+      outOfSemesterDays[weekday] = true;
+      continue;
+    }
     for (const meeting of options.meetings) {
       if (meeting.weekday !== weekdayIndex + 1 || !meeting.weeks.includes(week)) continue;
       if (options.skipsByMeeting.get(meeting.id)?.has(week)) continue;
@@ -109,7 +117,7 @@ export function buildMemberRanges(options: {
       ranges[weekday].push({ startMin: toMinutes(start.start), endMin: toMinutes(end.end) });
     }
   }
-  return { ranges, scheduleRows };
+  return { ranges, scheduleRows, outOfSemesterDays };
 }
 
 export interface GridRow {
@@ -174,6 +182,13 @@ function emptyRanges(): Record<Weekday, BusyRange[]> {
     acc[day] = [];
     return acc;
   }, {} as Record<Weekday, BusyRange[]>);
+}
+
+function emptyOutOfSemesterDays(): Record<Weekday, boolean> {
+  return WEEKDAYS.reduce((acc, day) => {
+    acc[day] = false;
+    return acc;
+  }, {} as Record<Weekday, boolean>);
 }
 
 interface GroupScheduleData {
@@ -325,6 +340,7 @@ async function loadAuthorizedGroupSchedule(
           ranges: emptyRanges(),
           scheduleRows: [],
           state: "unrecorded",
+          outOfSemesterDays: emptyOutOfSemesterDays(),
         } satisfies MemberBusyContext;
       }
 
@@ -416,6 +432,7 @@ async function loadAuthorizedGroupSchedule(
         ranges: built.ranges,
         scheduleRows: built.scheduleRows,
         state,
+        outOfSemesterDays: built.outOfSemesterDays,
       } satisfies MemberBusyContext;
     }),
   );
@@ -433,35 +450,49 @@ export async function getGroupAvailability(
   const gridRows = buildDisplayGrid(groupSchedule, members);
   // D4：未录入（且未确认无课）的成员按空闲推定参与计算，不再卡住「大家都有空」；
   // unknownCount 继续返回，供 UI 标注「含 N 位未录入」。
-  const unknownCount = members.filter((member) => member.state === "unrecorded").length;
-  const slots: Record<string, Record<string, { commonFree: boolean; freeCount: number; selectedUsers: number; unknownCount: number }>> = {};
+  // 整周都落在自己学期之外的成员不按「未录入」解释（SCH-04），不并入这里的计数。
+  const unknownCount = members.filter(
+    (member) => member.state === "unrecorded" && !WEEKDAYS.every((day) => member.outOfSemesterDays[day]),
+  ).length;
+  const outsideByDay = {} as Record<Weekday, number>;
+  const slots: Record<string, Record<string, { commonFree: boolean; freeCount: number; selectedUsers: number; unknownCount: number; outsideCount: number }>> = {};
 
   for (const weekday of WEEKDAYS) {
     slots[weekday] = {};
+    // SCH-04：当天落在成员自己学期之外的成员不参与共同空闲——既不算忙碌也不推定空闲，
+    // 从有空人数的分母里剔除；这是「无法解释」而不是「空闲」。
+    const outsideCount = members.filter((member) => member.outOfSemesterDays[weekday]).length;
+    outsideByDay[weekday] = outsideCount;
+    const participating = members.filter((member) => !member.outOfSemesterDays[weekday]);
+    const dayUnknownCount = members.filter(
+      (member) => member.state === "unrecorded" && !member.outOfSemesterDays[weekday],
+    ).length;
     for (const row of gridRows) {
       const rowStart = row.startMin;
       const rowEnd = row.endMin;
-      const freeCount = members.filter(
+      const freeCount = participating.filter(
         (member) => !member.ranges[weekday].some((range) => intersects(rowStart, rowEnd, range.startMin, range.endMin)),
       ).length;
       slots[weekday][String(row.period)] = {
-        commonFree: selectedUserIds.length > 0 && freeCount === members.length,
+        commonFree: selectedUserIds.length > 0 && participating.length > 0 && freeCount === participating.length,
         freeCount,
         selectedUsers: selectedUserIds.length,
-        unknownCount,
+        unknownCount: dayUnknownCount,
+        outsideCount,
       };
     }
   }
 
-  // 共同空档按真实钟点轴计算：全部所选成员（含未录入推定空闲者）忙碌并集的补集，
+  // 共同空档按真实钟点轴计算：当天在其学期内的成员忙碌并集的补集（学期外成员不参与），
   // 网格行之间的午间/课间同样经过检查，不会被相邻空闲格子跨越（AV-02）。
   const axisStart = Math.min(...gridRows.map((row) => row.startMin));
   const axisEnd = Math.max(...gridRows.map((row) => row.endMin));
   const freeIntervals = {} as Record<Weekday, MinuteInterval[]>;
   for (const weekday of WEEKDAYS) {
-    const busy = members.flatMap((member) =>
+    const participating = members.filter((member) => !member.outOfSemesterDays[weekday]);
+    const busy = participating.flatMap((member) =>
       member.ranges[weekday].map((range) => ({ startMin: range.startMin, endMin: range.endMin })));
-    freeIntervals[weekday] = selectedUserIds.length > 0 && members.length > 0
+    freeIntervals[weekday] = selectedUserIds.length > 0 && participating.length > 0
       ? commonFreeIntervals(busy, axisStart, axisEnd)
       : [];
   }
@@ -470,6 +501,7 @@ export async function getGroupAvailability(
     week,
     selectedUsers: selectedUserIds.length,
     unknownCount,
+    outsideByDay,
     slots,
     freeIntervals,
     gridRows: gridRows.map((row) => ({ period: row.period, label: row.label, timeText: row.timeText, startMin: row.startMin, endMin: row.endMin })),
@@ -497,6 +529,10 @@ export async function getGroupAvailabilityDetails(
   const rowEnd = row.endMin;
 
   const details = members.map((member) => {
+    // SCH-04：该日期不在成员学期内——不参与共同空闲，也不按推定空闲/忙碌解释
+    if (member.outOfSemesterDays[weekday]) {
+      return { userId: member.userId, nickname: member.nickname, free: false, outside: true, label: "该周不在其学期内" };
+    }
     // D4：未录入成员按空闲推定（unknown: true 供 UI 标注「推定有空（未录入）」）
     if (member.state === "unrecorded") {
       return { userId: member.userId, nickname: member.nickname, free: true, unknown: true };
@@ -517,16 +553,20 @@ export async function getGroupAvailabilityDetails(
     };
   });
 
-  const freeCount = details.filter((detail) => detail.free).length;
+  // 学期外成员不参与共同空闲：分母只计当天在其学期内的成员
+  const participatingDetails = details.filter((detail) => !detail.outside);
+  const freeCount = participatingDetails.filter((detail) => detail.free).length;
   const unknownCount = details.filter((detail) => detail.unknown).length;
+  const outsideCount = details.filter((detail) => detail.outside).length;
   return {
     week,
     weekday,
     period,
-    commonFree: selectedUserIds.length > 0 && freeCount === details.length,
+    commonFree: selectedUserIds.length > 0 && participatingDetails.length > 0 && freeCount === participatingDetails.length,
     freeCount,
     selectedUsers: selectedUserIds.length,
     unknownCount,
+    outsideCount,
     gridRow: { period: row.period, label: row.label, timeText: row.timeText, startMin: row.startMin, endMin: row.endMin },
     details,
   };

@@ -79,6 +79,8 @@ export interface AvailabilityDetail {
   label?: string;
   /** 课表未知（未录入且未确认无课）：不计入有空结论 */
   unknown?: boolean;
+  /** 该日期落在成员自己学期之外：不参与共同空闲，也不按推定空闲标注（SCH-04） */
+  outside?: boolean;
 }
 
 export interface AvailabilitySlot {
@@ -86,6 +88,8 @@ export interface AvailabilitySlot {
   freeCount: number;
   selectedUsers: number;
   unknownCount: number;
+  /** 当天落在所选成员自己学期之外的人数（SCH-04）；旧响应缺省按 0 处理 */
+  outsideCount?: number;
   details: AvailabilityDetail[];
 }
 

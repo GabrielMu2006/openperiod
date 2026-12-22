@@ -375,8 +375,14 @@ export function MySchedule() {
                   const occupied = occupiedSlots.has(`${weekdayIndex}:${period}`);
                   return <button type="button" className="my-grid-cell" style={{ gridColumn: weekdayIndex + 2, gridRow: period + 1 }} key={index} disabled={occupied} aria-label={occupied ? undefined : `周${dayLabels[WEEKDAYS[weekdayIndex]]} 第${period}节，标记忙碌`} onClick={() => markBusyFromCell(weekdayIndex, period)} />;
                 })}
-                {visibleCourses.map(({ course, meeting }) => <button type="button" className={`my-course-block ${meeting.skippedThisWeek ? "skipped" : ""}`} style={{ gridColumn: WEEKDAYS.indexOf(meeting.weekday) + 2, gridRow: `${meeting.startPeriod + 1} / ${meeting.endPeriod + 2}` }} onClick={() => setSelection({ type: "course", course, meetingId: meeting.id })} key={meeting.id}><strong>{course.name}</strong><span>{course.location || `${meeting.startPeriod}–${meeting.endPeriod} 节`}</span>{meeting.skippedThisWeek && <em>本周不去</em>}</button>)}
-                {visibleBusy.map((block) => <button type="button" className="my-busy-block" style={{ gridColumn: WEEKDAYS.indexOf(block.weekday) + 2, gridRow: `${block.startPeriod + 1} / ${block.endPeriod + 2}` }} onClick={() => setSelection({ type: "busy", block })} key={block.id}><strong>{block.title || "忙碌"}</strong><span>{block.kind === "ONE_TIME" ? `仅第 ${block.weeks.join(",")} 周` : "周期"}</span></button>)}
+                {visibleCourses.map(({ course, meeting }) => {
+                  const range = scheduleRangeText(mySchedule.rows, meeting.startPeriod, meeting.endPeriod);
+                  return <button type="button" className={`my-course-block ${meeting.skippedThisWeek ? "skipped" : ""}`} style={{ gridColumn: WEEKDAYS.indexOf(meeting.weekday) + 2, gridRow: `${meeting.startPeriod + 1} / ${meeting.endPeriod + 2}` }} aria-label={`${course.name}，${range}${meeting.skippedThisWeek ? "，本周不去" : ""}，查看详情`} onClick={() => setSelection({ type: "course", course, meetingId: meeting.id })} key={meeting.id}><strong>{course.name}</strong><span>{course.location || `${meeting.startPeriod}–${meeting.endPeriod} 节`}</span>{meeting.skippedThisWeek && <em>本周不去</em>}</button>;
+                })}
+                {visibleBusy.map((block) => {
+                  const range = scheduleRangeText(mySchedule.rows, block.startPeriod, block.endPeriod);
+                  return <button type="button" className="my-busy-block" style={{ gridColumn: WEEKDAYS.indexOf(block.weekday) + 2, gridRow: `${block.startPeriod + 1} / ${block.endPeriod + 2}` }} aria-label={`${block.title || "忙碌"}，${range}，查看详情`} onClick={() => setSelection({ type: "busy", block })} key={block.id}><strong>{block.title || "忙碌"}</strong><span>{block.kind === "ONE_TIME" ? `仅第 ${block.weeks.join(",")} 周` : "周期"}</span></button>;
+                })}
               </div><span className={`swipe-hint${swipeHintVisible ? "" : " gone"}`} aria-hidden="true"><ArrowsHorizontal className="ui-icon" weight="bold" />表格可左右滑动</span></div>
             ) : (
               <div className="my-day-view">

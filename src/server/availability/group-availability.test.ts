@@ -22,6 +22,7 @@ const MEMBER = "00000000-0000-4000-8000-0000000000b2";
 const CUSTOM = "00000000-0000-4000-8000-0000000000c3";
 const UNKNOWN = "00000000-0000-4000-8000-0000000000d4";
 const CONFIRMED = "00000000-0000-4000-8000-0000000000e5";
+const OUTSIDE = "00000000-0000-4000-8000-0000000000f6";
 let groupId = "";
 let uibeGroupId = "";
 let memberMeetingId = "";
@@ -46,6 +47,7 @@ beforeAll(async () => {
     { id: CUSTOM, email: "av02-custom@example.com", nickname: "自定义作息", defaultPrivacyLevel: 2, scheduleId: "custom" },
     { id: UNKNOWN, email: "av03-unknown@example.com", nickname: "未录入成员", defaultPrivacyLevel: 2, scheduleId: "pku" },
     { id: CONFIRMED, email: "av03-confirmed@example.com", nickname: "确认无课成员", defaultPrivacyLevel: 2, scheduleId: "pku" },
+    { id: OUTSIDE, email: "sch04-outside@example.com", nickname: "短学期成员", defaultPrivacyLevel: 2, scheduleId: "pku" },
   ]);
 
   const [group] = await database.insert(schema.groups).values({
@@ -59,9 +61,16 @@ beforeAll(async () => {
   await database.insert(schema.groupMembers).values([
     { groupId: group.id, userId: VIEWER }, { groupId: group.id, userId: MEMBER },
     { groupId: group.id, userId: CUSTOM }, { groupId: group.id, userId: UNKNOWN },
-    { groupId: group.id, userId: CONFIRMED },
+    { groupId: group.id, userId: CONFIRMED }, { groupId: group.id, userId: OUTSIDE },
     { groupId: uibeGroup.id, userId: VIEWER }, { groupId: uibeGroup.id, userId: MEMBER },
   ]);
+
+  // 短学期成员（SCH-04 / OP-06）：用自己的周数覆盖把学期压到 10 周，
+  // 群的第 11 周及以后落在该成员学期之外
+  await database.insert(schema.userSemesterSettings).values({
+    userId: OUTSIDE, academicYear: "2026–2027", semester: "秋季学期",
+    startDate: "2026-09-07", weekCount: 10,
+  });
 
   // 成员的课表在其自己学校的学期里；周一第 1–2 小节（08:00–09:30），第 1–3 周上课
   const [course] = await database.insert(schema.courses).values({
@@ -260,5 +269,48 @@ describe("群组共同空闲按成员自己的教学周匹配「不去」（AV-0
       .toMatchObject({ skippedThisWeek: false, skippedWeeks: [] });
     expect((await getGroupAvailability(VIEWER, groupId, 3, [MEMBER])).slots.monday["1"])
       .toMatchObject({ commonFree: false, freeCount: 0 });
+  });
+});
+
+describe("成员学期之外的周不参与共同空闲（SCH-04 / OP-06）", () => {
+  it("短学期成员（10 周）在群第 11 周整天「不在其学期内」：不推定空闲、不计入共同空闲、不并入未录入", async () => {
+    const availability = await getGroupAvailability(VIEWER, groupId, 11, [OUTSIDE]);
+    expect(availability.unknownCount).toBe(0);
+    expect(availability.outsideByDay?.monday).toBe(1);
+    expect(availability.slots.monday["1"]).toMatchObject({
+      commonFree: false, freeCount: 0, selectedUsers: 1, outsideCount: 1, unknownCount: 0,
+    });
+    // 没有参与成员 → 不给出任何空档结论
+    expect(availability.freeIntervals.monday).toEqual([]);
+
+    const details = await getGroupAvailabilityDetails(VIEWER, groupId, 11, "monday", 1, [OUTSIDE]);
+    expect(details.commonFree).toBe(false);
+    expect(details.outsideCount).toBe(1);
+    expect(details.unknownCount).toBe(0);
+    expect(details.details[0]).toMatchObject({
+      userId: OUTSIDE, outside: true, free: false, label: "该周不在其学期内",
+    });
+  });
+
+  it("同一成员学期内的周照常参与：无录入仍按 D4 推定空闲", async () => {
+    const availability = await getGroupAvailability(VIEWER, groupId, 3, [OUTSIDE]);
+    expect(availability.unknownCount).toBe(1);
+    expect(availability.outsideByDay?.monday).toBe(0);
+    expect(availability.slots.monday["3"]).toMatchObject({ commonFree: true, freeCount: 1, unknownCount: 1 });
+    expect(availability.slots.monday["3"]!.outsideCount).toBe(0);
+  });
+
+  it("混合选择：学期外成员从分母剔除，其余成员照常判定共同空闲", async () => {
+    // 群第 11 周：短学期成员已出学期；16 周学期成员仍在学期内，
+    // 其课程周次只到第 3 周 → 该周空闲
+    const details = await getGroupAvailabilityDetails(VIEWER, groupId, 11, "monday", 1, [MEMBER, OUTSIDE]);
+    expect(details.outsideCount).toBe(1);
+    expect(details.freeCount).toBe(1);
+    // 学期外成员不挡「大家都有空」：在学期内的成员全空闲即成立
+    expect(details.commonFree).toBe(true);
+    expect(details.details.find((detail) => detail.userId === OUTSIDE)).toMatchObject({
+      outside: true, free: false, label: "该周不在其学期内",
+    });
+    expect(details.details.find((detail) => detail.userId === MEMBER)).toMatchObject({ free: true });
   });
 });

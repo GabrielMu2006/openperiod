@@ -12,10 +12,12 @@ interface GroupTimeAxisInitial {
   rows: { start: string; end: string; label?: string }[];
 }
 
-const TIMEZONE_SUGGESTIONS = ["Asia/Shanghai", "Asia/Hong_Kong", "Asia/Singapore", "UTC"];
-
 // D1（T2.4）：群主修改群组时间轴的唯一入口。带影响预览与二次确认；
 // 服务端（PUT /api/groups/:id/time-axis）再次校验并做群主鉴权。
+// 时区目前固定北京时间：周次换算（getTeachingWeekForStart）只按 +08:00 计算，
+// 提供其他时区选项会保存一个不生效的值，误导群成员。
+const FIXED_TIMEZONE = "Asia/Shanghai";
+
 export function GroupTimeAxisForm({ groupId, initial, onSaved }: {
   groupId: string;
   initial: GroupTimeAxisInitial;
@@ -23,7 +25,6 @@ export function GroupTimeAxisForm({ groupId, initial, onSaved }: {
 }) {
   const [startDate, setStartDate] = useState(initial.startDate);
   const [weekCount, setWeekCount] = useState(String(initial.weekCount));
-  const [timezone, setTimezone] = useState(initial.timezone);
   const [rows, setRows] = useState<TimeAxisRowDraft[]>(initial.rows.map((row) => ({ ...row })));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -35,7 +36,7 @@ export function GroupTimeAxisForm({ groupId, initial, onSaved }: {
 
   const dirty = startDate !== initial.startDate
     || Number(weekCount) !== initial.weekCount
-    || timezone !== initial.timezone
+    || initial.timezone !== FIXED_TIMEZONE
     || JSON.stringify(rows) !== JSON.stringify(initial.rows);
 
   // 影响预览：第 1 周按包含开学日的自然周（D2），开学日前的周一/周二标「未开学」
@@ -52,12 +53,6 @@ export function GroupTimeAxisForm({ groupId, initial, onSaved }: {
 
   async function save() {
     if (!valid || pending) return;
-    try {
-      new Intl.DateTimeFormat("en-US", { timeZone: timezone });
-    } catch {
-      setError("时区无效，请使用 IANA 时区名（如 Asia/Shanghai）");
-      return;
-    }
     const message = `确认修改这个群组的时间轴？\n${preview ?? ""}\n所有成员的共同空闲周次都会按新时间轴计算，此操作只影响这个群组。`;
     if (!window.confirm(message)) return;
     setPending(true);
@@ -66,7 +61,7 @@ export function GroupTimeAxisForm({ groupId, initial, onSaved }: {
       const response = await fetch(`/api/groups/${groupId}/time-axis`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ startDate, weekCount: Number(weekCount), timezone, rows }),
+        body: JSON.stringify({ startDate, weekCount: Number(weekCount), timezone: FIXED_TIMEZONE, rows }),
       });
       const body = await response.json() as { error?: string };
       if (!response.ok) throw new Error(body.error ?? "保存失败");
@@ -83,8 +78,9 @@ export function GroupTimeAxisForm({ groupId, initial, onSaved }: {
     <div className="axis-grid">
       <label>开学日<input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label>
       <label>周数<input type="number" min={1} max={52} value={weekCount} onChange={(event) => setWeekCount(event.target.value)} /></label>
-      <label>时区<input list="op-timezones" value={timezone} onChange={(event) => setTimezone(event.target.value)} /><datalist id="op-timezones">{TIMEZONE_SUGGESTIONS.map((zone) => <option key={zone} value={zone} />)}</datalist></label>
+      <label>时区<span className="axis-timezone">北京时间（Asia/Shanghai）</span></label>
     </div>
+    <p className="axis-note">目前只支持北京时间；周次和「今天」都按北京时间计算。</p>
     <div className="axis-rows">
       {rows.map((row, index) => <div className="axis-row" key={index}>
         <span>第 {index + 1} 节</span>

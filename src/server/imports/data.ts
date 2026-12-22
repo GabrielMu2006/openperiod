@@ -3,6 +3,7 @@ import { and, eq, gt, inArray } from "drizzle-orm";
 import type { ImportCourseDraft, ImportPreviewPayload, ImportSnapshotPayload } from "@/src/domain/import";
 import { IMPORT_SNAPSHOT_TTL_MS } from "@/src/domain/import";
 import type { Weekday } from "@/src/domain/schedule";
+import { scheduleFromSemester } from "@/src/config/school-schedules";
 import { getDatabase } from "@/src/server/db";
 import { courseExceptions, courseMeetings, courses, customSchedules, importPreviews, importSnapshots, semesterConfirmations, semesters, users } from "@/src/server/db/schema";
 import { HttpError } from "@/src/server/http";
@@ -65,10 +66,21 @@ export async function confirmImport(userId: string, previewId: string, drafts: I
     const targetScheduleId = previewSemester.scheduleId ?? "pku";
     // 导入周次由目标学期的实际周数驱动（SCH-02）；用户自己的开学日/周数覆盖优先（USER-SEM）
     const effectiveWeekCount = userOverride?.weekCount ?? previewSemester.weekCount;
+    // 节次必须落在预览目标学期的作息行数内（SCH-03）：DB 的 CHECK 只是静态 1..16，
+    // 短作息（10/12 节、自定义行）的越界节次会在共同空闲里被静默跳过，必须在确认时拒绝。
+    // 行数以预览页展示的那份作息为准（payload.schedule 快照），旧预览缺快照时按学期行解析。
+    const periodRowCount = preview.payload.schedule?.rows?.length
+      ?? scheduleFromSemester({
+        scheduleId: previewSemester.scheduleId,
+        customSchedule: previewSemester.scheduleId === "custom" ? preview.payload.customRows ?? null : null,
+      }).rows.length;
     for (const draft of drafts) {
       for (const meeting of draft.meetings) {
         if (meeting.weeks.some((week) => week < 1 || week > effectiveWeekCount)) {
           throw new HttpError(400, `周次超出本学期范围（1–${effectiveWeekCount} 周）`);
+        }
+        if (meeting.startPeriod < 1 || meeting.endPeriod > periodRowCount) {
+          throw new HttpError(400, `节次超出目标学期作息范围（共 ${periodRowCount} 节）`);
         }
       }
     }

@@ -106,6 +106,49 @@ describe("跨校可用性的日期与钟点换算", () => {
     expect(nextWeek.ranges.monday).toEqual([]);
   });
 
+  it("群查看周落在成员学期之外时，逐天标记「不在其学期内」（SCH-04 / OP-06）", () => {
+    // 成员学期只有 12 周：群第 13 周 = 成员第 13 周 > 12，整周都超出学期
+    const outside = buildMemberRanges({
+      memberSchedule: getScheduleById(null),
+      memberStartDate: GROUP_START,
+      memberWeekCount: 12,
+      groupStartDate: GROUP_START,
+      viewWeek: 13,
+      meetings: [{ id: "m1", weekday: 1, startPeriod: 3, endPeriod: 4, weeks: Array.from({ length: 20 }, (_, i) => i + 1) }],
+      busyBlocks: [],
+      skipsByMeeting: new Map(),
+    });
+    expect(Object.values(outside.outOfSemesterDays).every(Boolean)).toBe(true);
+    // 学期外不产生任何忙碌区间——调用方必须把该成员从共同空闲里剔除而不是当作空闲
+    expect(outside.ranges.monday).toEqual([]);
+
+    // 学期内的周不受影响：全部 7 天都在学期内
+    const inside = buildMemberRanges({
+      memberSchedule: getScheduleById(null),
+      memberStartDate: GROUP_START,
+      memberWeekCount: 12,
+      groupStartDate: GROUP_START,
+      viewWeek: 5,
+      meetings: [],
+      busyBlocks: [],
+      skipsByMeeting: new Map(),
+    });
+    expect(Object.values(inside.outOfSemesterDays).every(Boolean)).toBe(false);
+
+    // 晚开学 + 短学期组合：成员 9/14 开学、共 15 周；群第 17 周（12/28 当周）= 成员第 16 周 > 15
+    const lateAndShort = buildMemberRanges({
+      memberSchedule: getScheduleById(null),
+      memberStartDate: "2026-09-14",
+      memberWeekCount: 15,
+      groupStartDate: GROUP_START,
+      viewWeek: 17,
+      meetings: [],
+      busyBlocks: [],
+      skipsByMeeting: new Map(),
+    });
+    expect(Object.values(lateAndShort.outOfSemesterDays).every(Boolean)).toBe(true);
+  });
+
   it("UIBE 预设行的时间网格保持单调", () => {
     const rows = UIBE_SCHEDULE.rows;
     for (let i = 1; i < rows.length; i += 1) {

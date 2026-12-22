@@ -40,8 +40,10 @@ interface GridResponse {
   week: number;
   selectedUsers: number;
   unknownCount: number;
+  /** 每天落在所选成员自己学期之外的人数（SCH-04）；旧响应缺省按 0 处理 */
+  outsideByDay?: Record<Weekday, number>;
   gridRows: GridRowDTO[];
-  slots: Record<Weekday, Record<string, { commonFree: boolean; freeCount: number; selectedUsers: number; unknownCount: number }>>;
+  slots: Record<Weekday, Record<string, { commonFree: boolean; freeCount: number; selectedUsers: number; unknownCount: number; outsideCount?: number }>>;
   freeIntervals: Record<Weekday, { startMin: number; endMin: number }[]>;
 }
 
@@ -121,6 +123,7 @@ const MIN_MINUTES_OPTIONS = [0, 30, 60, 90, 120];
 export function CommonAvailability() {
   const router = useRouter();
   const [groups, setGroups] = useState<GroupDTO[] | null>(null);
+  const [viewerWeek, setViewerWeek] = useState<number | null>(null);
   const [activeGroupId, setActiveGroupId] = useState("");
   const [week, setWeek] = useState(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -168,8 +171,9 @@ export function CommonAvailability() {
         return;
       }
       if (!response.ok) throw new Error("暂时无法读取群组数据");
-      const groupBody = (await response.json()) as { groups: GroupDTO[] };
+      const groupBody = (await response.json()) as { groups: GroupDTO[]; viewerWeek?: number };
       setGroups(groupBody.groups);
+      setViewerWeek(typeof groupBody.viewerWeek === "number" ? groupBody.viewerWeek : null);
       if (groupBody.groups.length) {
         // 群组/教学周/成员筛选优先从链接恢复，缺失时回落到当前群组的默认视图
         const params = currentUrlSearchParams();
@@ -339,15 +343,19 @@ export function CommonAvailability() {
     const range = gridRows[period - 1]?.timeText ?? "";
     const timeText = range;
     const unknown = info?.unknownCount ?? 0;
+    const outside = info?.outsideCount ?? 0;
+    // SCH-04：学期外成员不参与共同空闲；全部所选成员都在学期外时无法给出有空结论
     const stateText = loading
       ? "正在计算"
-      : pct === 1
-        ? unknown
-          ? `所有人都有空（含 ${unknown} 位未录入，按空闲推定）`
-          : "所有人共同空闲"
-        : pct === 0 && unknown === 0
-          ? "没人有空"
-          : `${info!.selectedUsers} 人中 ${info!.freeCount} 人有空${unknown ? `，含 ${unknown} 人未录入（按空闲推定）` : ""}`;
+      : outside > 0 && outside === (info?.selectedUsers ?? 0)
+        ? "所选成员这一周都不在其学期内，无法判断"
+        : info!.commonFree
+          ? unknown
+            ? `所有人都有空（含 ${unknown} 位未录入，按空闲推定）`
+            : outside
+              ? `所有人共同空闲，${outside} 人该周不在其学期内`
+              : "所有人共同空闲"
+          : `${info!.selectedUsers} 人中 ${info!.freeCount} 人有空${unknown ? `，含 ${unknown} 人未录入（按空闲推定）` : ""}${outside ? `，${outside} 人该周不在其学期内` : ""}`;
     const ariaLabel = `周${weekdayLabels[weekday]}${dateLabel(activeGroup!.semester.startDate, week, weekdayIndex)} ${timeText}，${past ? "已过去，" : ""}${stateText}`;
     return <button
       type="button"
@@ -365,7 +373,7 @@ export function CommonAvailability() {
         ? <span>…</span>
         : <span className="slot-count" aria-hidden="true">
           {info!.freeCount}/{info!.selectedUsers}
-          {pct === 1 && <b><Check className="ui-icon" weight="bold" /></b>}
+          {info!.commonFree && <b><Check className="ui-icon" weight="bold" /></b>}
         </span>}
     </button>;
   }
@@ -399,8 +407,9 @@ export function CommonAvailability() {
   return (
     <AppShell
       active="availability"
-      topbarCenter={activeGroup && <span className="group-quick">{activeGroup.name}</span>}
-      sidebarNote={activeGroup && <div className="semester-note"><span />{activeGroup.semester.academicYear} {activeGroup.semester.semester.replace("学期", "")}<br /><small>第 {week} 周</small></div>}
+      // 窄屏只保留顶栏：群名与两组周次（群按群组学期、你按你自己的学期）都要可见
+      topbarCenter={activeGroup && <span className="group-quick">{activeGroup.name}<small className="group-quick-weeks">群第 {week} 周 · 你的第 {viewerWeek ?? "…"} 周</small></span>}
+      sidebarNote={activeGroup && <div className="semester-note"><span />{activeGroup.semester.academicYear} {activeGroup.semester.semester.replace("学期", "")}<br /><small>群第 {week} 周 · 你的第 {viewerWeek ?? "…"} 周</small></div>}
     >
       <div className="page-heading"><div><p className="eyebrow">COMMON AVAILABILITY</p><h1>共同空闲</h1></div><p>找到所有人都能赴约的课间空档。</p></div>
       {error && <div className="page-error" role="alert">{error}<button type="button" onClick={retry}>重试</button></div>}
@@ -408,7 +417,7 @@ export function CommonAvailability() {
       {groups === null ? (
         <section className="workspace loading-panel" aria-label="正在加载"><LoadingState label="正在加载群组与共同空闲…" /></section>
       ) : noGroups ? (
-        <section className="workspace empty-state"><Logo /><h2>还没有群组</h2><p>创建一个群组，或者输入朋友发来的邀请码。</p><div className="empty-actions"><a className="primary-action" href="/groups/new">创建群组</a><a href="/join">加入群组</a></div></section>
+        <section className="workspace empty-state"><Logo /><h2>还没有群组</h2><p>创建一个群组，或者输入朋友发来的邀请码。还没有录入课表的话，可以先去「我的课表」选学校、导入或确认无课。</p><div className="empty-actions"><a className="primary-action" href="/groups/new">创建群组</a><a href="/join">加入群组</a><a href="/schedule">先去录入课表</a></div></section>
       ) : activeGroup ? (
         <section className="workspace" aria-label="共同空闲课表">
           <div className="controls">
@@ -518,12 +527,15 @@ export function CommonAvailability() {
                       const startRow = gridRows.find((row) => row.startMin === run.startMin);
                       const endRow = gridRows.find((row) => row.endMin === run.endMin);
                       const runKey = `${run.weekday}-${run.startMin}`;
+                      const outsideCount = grid.outsideByDay?.[run.weekday] ?? 0;
                       const claim = grid.unknownCount > 0
                         ? `所有人都有空（含 ${grid.unknownCount} 位未录入，按空闲推定）`
                         : "大家都有空";
-                      const copyLabel = `${longDateLabel(activeGroup.semester.startDate, week, weekdayIndex)}（周${weekdayLabels[run.weekday]}）${range} ${claim} · 来自课隙 OpenPeriod`;
+                      // SCH-04：该天有成员不在其学期内时，空档结论对这些成员不成立，必须写明
+                      const outsideClaim = outsideCount > 0 ? `，${outsideCount} 人该周不在其学期内、未计入` : "";
+                      const copyLabel = `${longDateLabel(activeGroup.semester.startDate, week, weekdayIndex)}（周${weekdayLabels[run.weekday]}）${range} ${claim}${outsideClaim} · 来自课隙 OpenPeriod`;
                       return <li key={runKey}>
-                        <div className="run-date"><strong>{dateLabel(activeGroup.semester.startDate, week, weekdayIndex)}（周{weekdayLabels[run.weekday]}）</strong><small>{startRow && endRow ? "与显示网格对齐" : "按实际钟点"}</small></div>
+                        <div className="run-date"><strong>{dateLabel(activeGroup.semester.startDate, week, weekdayIndex)}（周{weekdayLabels[run.weekday]}）</strong><small>{startRow && endRow ? "与显示网格对齐" : "按实际钟点"}{outsideCount > 0 ? ` · ${outsideCount} 人该周不在其学期内` : ""}</small></div>
                         <div className="run-time"><span>{range}</span><em>{formatDuration(run.endMin - run.startMin)}</em></div>
                         <button type="button" className="run-copy" onClick={() => copyRunText(runKey, copyLabel)}>{copiedKey === runKey && <Check className="ui-icon" weight="bold" />} {copiedKey === runKey ? "已复制" : "复制时间"}</button>
                       </li>;
@@ -542,9 +554,9 @@ export function CommonAvailability() {
           <p className="eyebrow">SLOT DETAIL</p>
           <h2 id="slot-title">周{weekdayLabels[selectedSlot.weekday]} · {slotDetailRange || "钟点时段"}</h2>
           {activeGroup && <p className="detail-meta">{longDateLabel(activeGroup.semester.startDate, week, slotDetailWeekdayIndex)}（周{weekdayLabels[selectedSlot.weekday]}）{slotDetailRow?.label ? ` · ${slotDetailRow.label}` : ""}</p>}
-          <div className={selectedSlot.slot.commonFree ? "detail-summary free" : "detail-summary"}><strong>{selectedSlot.slot.freeCount} / {selectedSlot.slot.selectedUsers}</strong><span>{selectedSlot.slot.commonFree ? (selectedSlot.slot.unknownCount ? "全部有空（含未录入推定）" : "全部有空") : `人有空${selectedSlot.slot.unknownCount ? ` · 含 ${selectedSlot.slot.unknownCount} 人未录入（按空闲推定）` : ""}`}</span></div>
+          <div className={selectedSlot.slot.commonFree ? "detail-summary free" : "detail-summary"}><strong>{selectedSlot.slot.freeCount} / {selectedSlot.slot.selectedUsers}</strong><span>{selectedSlot.slot.commonFree ? (selectedSlot.slot.unknownCount ? "全部有空（含未录入推定）" : "全部有空") : `人有空${selectedSlot.slot.unknownCount ? ` · 含 ${selectedSlot.slot.unknownCount} 人未录入（按空闲推定）` : ""}${selectedSlot.slot.outsideCount ? ` · ${selectedSlot.slot.outsideCount} 人该周不在其学期内` : ""}`}</span></div>
           {unrecordedCount > 0 && <p className="detail-note">含 {unrecordedCount} 位未录入成员：TA 们按「空闲（推定）」参与计算，结论存在不确定性。</p>}
-          <ul>{selectedSlot.slot.details.map((detail) => <li key={detail.userId}><span className={detail.unknown ? "status-unknown" : detail.free ? "status-free" : "status-busy"}>{detail.unknown ? <Question className="ui-icon" weight="bold" /> : detail.free ? <Check className="ui-icon" weight="bold" /> : <Circle className="ui-icon" weight="fill" />}</span><strong>{detail.nickname}</strong><small>{detail.unknown ? "推定有空（未录入）" : detail.free ? "空闲" : detail.label}</small></li>)}</ul>
+          <ul>{selectedSlot.slot.details.map((detail) => <li key={detail.userId}><span className={detail.outside ? "status-unknown" : detail.unknown ? "status-unknown" : detail.free ? "status-free" : "status-busy"}>{detail.outside ? <Question className="ui-icon" weight="bold" /> : detail.unknown ? <Question className="ui-icon" weight="bold" /> : detail.free ? <Check className="ui-icon" weight="bold" /> : <Circle className="ui-icon" weight="fill" />}</span><strong>{detail.nickname}</strong><small>{detail.outside ? "该周不在其学期内，未计入共同空闲" : detail.unknown ? "推定有空（未录入）" : detail.free ? "空闲" : detail.label}</small></li>)}</ul>
           <div className="detail-actions"><button type="button" className="copy-time" onClick={() => copyRunText(`detail-${selectedSlot.weekday}-${selectedSlot.period}`, `${longDateLabel(activeGroup!.semester.startDate, week, slotDetailWeekdayIndex)}（周${weekdayLabels[selectedSlot.weekday]}）${slotDetailRange}，${selectedSlot.slot.freeCount}/${selectedSlot.slot.selectedUsers} 人有空${selectedSlot.slot.unknownCount ? `（另有 ${selectedSlot.slot.unknownCount} 人待确认）` : ""} · 来自课隙 OpenPeriod`)}>{copiedKey === `detail-${selectedSlot.weekday}-${selectedSlot.period}` && <Check className="ui-icon" weight="bold" />} {copiedKey === `detail-${selectedSlot.weekday}-${selectedSlot.period}` ? "已复制" : "复制时间信息"}</button></div>
           <p className="privacy-hint">私人忙碌标题与“本周不去”状态不会对其他成员公开。</p>
         </section>

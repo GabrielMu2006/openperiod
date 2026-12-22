@@ -54,7 +54,7 @@ export function SemesterSettingsForm({ compact = false }: { compact?: boolean })
       });
       const body = (await response.json()) as { error?: string };
       if (!response.ok) throw new Error(body.error ?? "保存失败");
-      setMessage("已保存，课表与导入校验将按新学期信息计算");
+      setMessage("已保存，立即生效：课表、导入校验与共同空闲换算按新学期信息计算");
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "保存失败");
@@ -94,7 +94,7 @@ export function SemesterSettingsForm({ compact = false }: { compact?: boolean })
         <label>开学日期<input type="date" value={startDate} onChange={(event) => { setStartDate(event.target.value); setMessage(""); }} /></label>
         <label>周数<input type="number" min={1} max={52} value={weekCount} onChange={(event) => { setWeekCount(event.target.value); setMessage(""); }} /></label>
       </div>
-      <p className="settings-note">影响你的教学周计算、导入周次校验和共同空闲换算；只对你自己生效，同校其他用户不受影响。</p>
+      <p className="settings-note">保存后立即生效（无需重新登录或等待）；影响你的教学周计算、导入周次校验和共同空闲换算。只对你自己生效，同校其他用户不受影响。</p>
       {message && <p className="settings-saved" role="status">{message}</p>}
       {error && <p className="settings-save-error" role="alert">{error}</p>}
       <div className="semester-form-actions">
