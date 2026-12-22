@@ -2,7 +2,7 @@
 
 import { getScheduleById, listSchedulePresets } from "@/src/config/school-schedules";
 import { ThemedSelect } from "@/components/themed-select";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 type AdminAccount = {
   id: string;
@@ -70,7 +70,6 @@ type Overview = {
   groups: { total: number; truncated: boolean; items: AdminGroup[] };
 };
 
-const STORAGE_KEY = "op-admin-key";
 const privacyLabels: Record<number, string> = { 0: "仅忙/闲", 1: "课程名称", 2: "完整课程" };
 
 function schoolNameOf(scheduleId: string | null | undefined) {
@@ -100,6 +99,9 @@ export function AdminDashboard() {
   const [feedbackPendingId, setFeedbackPendingId] = useState("");
   const [submissionList, setSubmissionList] = useState<SubmissionList | null>(null);
   const [submissionPendingId, setSubmissionPendingId] = useState("");
+  // 候选操作失败的原因显示在该候选的操作按钮下方：「学校候选」在页面最底部，
+  // 只画在页首的错误对正在点按钮的人不可见，看起来就像点了没反应
+  const [submissionError, setSubmissionError] = useState<{ id: string; message: string } | null>(null);
   const [releasePresetId, setReleasePresetId] = useState<Record<string, string>>({});
   const [schoolFilter, setSchoolFilter] = useState("all");
 
@@ -149,7 +151,7 @@ export function AdminDashboard() {
   const submissionAction = useCallback(async (id: string, body: { action: "approve" | "reject"; note?: string } | { action: "release"; presetId: string }) => {
     if (!savedKey) return;
     setSubmissionPendingId(id);
-    setError(null);
+    setSubmissionError(null);
     try {
       const response = await fetch(`/api/admin/school-submissions/${id}`, {
         method: "PATCH",
@@ -158,7 +160,7 @@ export function AdminDashboard() {
       });
       const payload = (await response.json()) as { error?: string; released?: unknown };
       if (!response.ok) {
-        setError(payload.error ?? "操作失败，请稍后重试。");
+        setSubmissionError({ id, message: payload.error ?? "操作失败，请稍后重试。" });
         return;
       }
       await loadSubmissions(savedKey);
@@ -166,7 +168,7 @@ export function AdminDashboard() {
         window.alert(`迁移完成，已切换到预设「${body.presetId}」。`);
       }
     } catch {
-      setError("网络错误，请检查连接后重试。");
+      setSubmissionError({ id, message: "网络错误，请检查连接后重试。" });
     } finally {
       setSubmissionPendingId("");
     }
@@ -198,21 +200,12 @@ export function AdminDashboard() {
     }
   }, [savedKey]);
 
-  useEffect(() => {
-    const stored = sessionStorage.getItem(STORAGE_KEY);
-    if (stored) {
-      setSavedKey(stored);
-      void load(stored);
-      void loadFeedback(stored);
-      void loadSubmissions(stored);
-    }
-  }, [load, loadFeedback]);
-
+  // 密钥只保存在内存里：刷新或关闭标签页后需要重新输入，不落 sessionStorage/localStorage，
+  // 避免脚本或他人借用浏览器时能直接读出全站管理凭据。
   async function submit() {
     const trimmed = keyInput.trim();
     if (!trimmed) return;
     if (await load(trimmed)) {
-      sessionStorage.setItem(STORAGE_KEY, trimmed);
       setSavedKey(trimmed);
       setKeyInput("");
       void loadFeedback(trimmed);
@@ -221,10 +214,10 @@ export function AdminDashboard() {
   }
 
   function signOut() {
-    sessionStorage.removeItem(STORAGE_KEY);
     setSavedKey(null);
     setData(null);
     setError(null);
+    setSubmissionError(null);
   }
 
   const accounts = data?.accounts;
@@ -426,6 +419,7 @@ export function AdminDashboard() {
                         <button type="button" disabled={submissionPendingId === item.id} onClick={() => void submissionAction(item.id, { action: "reject" })}>改回拒绝</button>
                       </div>
                     )}
+                    {submissionError?.id === item.id && <p className="admin-error" role="alert">{submissionError.message}</p>}
                   </li>
                 ))}
               </ul>
