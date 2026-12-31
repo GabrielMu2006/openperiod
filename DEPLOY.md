@@ -2,7 +2,7 @@
 
 ## 当前部署状态
 
-仓库版本为 `0.3.0`。已于 2026-09-20 部署至阿里云国内服务器并完成 HTTPS 验收：正式入口为 `https://openperiod.gabrielmu2006.cn`，生产数据库为服务器本地 PostgreSQL（Neon 保留为历史快照，不再写入）。2026-10-17 只读核验确认生产数据库已应用 `0000`–`0013` 全部迁移。ICP 备案已于 2026-09-20 通过省通信管理局审核（备案号见阿里云 ICP 备案系统；域名须在 30 天内解析到阿里云内地服务器，开通后 30 日内需办理公安备案）。本文的部署、验收与迁移流程即本轮实际上线所遵循的记录。
+仓库版本为 `0.3.0`。已于 2026-09-20 部署至阿里云国内服务器并完成 HTTPS 验收：正式入口为 `https://openperiod.gabrielmu2006.cn`，生产数据库为服务器本地 PostgreSQL（Neon 保留为历史快照，不再写入）。2026-10-17 只读核验确认生产数据库已应用 `0000`–`0013` 全部迁移；2026-12-31 执行 `0014`，随后经 CI 门禁自动部署 `3924a90`。ICP 备案已于 2026-09-20 通过省通信管理局审核（备案号见阿里云 ICP 备案系统；域名须在 30 天内解析到阿里云内地服务器，开通后 30 日内需办理公安备案）。本文的部署、验收与迁移流程即本轮实际上线所遵循的记录。
 
 ## 环境变量
 
@@ -86,7 +86,7 @@ pnpm dev
 
 ## 数据库迁移
 
-Drizzle 按 [drizzle/meta/_journal.json](./drizzle/meta/_journal.json) 依次执行 `0000`–`0013`。截至 2026-10-17，`0000`–`0013` 已全部在正式库应用（2026-09-20/21 执行）。本轮新增迁移：
+Drizzle 按 [drizzle/meta/_journal.json](./drizzle/meta/_journal.json) 依次执行 `0000`–`0014`。截至 2026-12-31，`0000`–`0014` 已全部在正式库应用（`0000`–`0013` 于 2026-09-20/21，`0014` 于 2026-12-31）。历次迁移：
 
 | 迁移 | 作用 | 数据影响 |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ Drizzle 按 [drizzle/meta/_journal.json](./drizzle/meta/_journal.json) 依次执
 | [`0008_semester_confirmations.sql`](./drizzle/0008_semester_confirmations.sql) | 新增“本学期无课”确认表 | 纯增量建表，不修改现有行 |
 | [`0009_custom_schedules.sql`](./drizzle/0009_custom_schedules.sql) | 用户级自定义作息 | 新增表，并把旧共享 custom 学期的网格快照给现有 custom 用户；旧共享列保留只读兜底 |
 | [`0010_group_lifecycle.sql`](./drizzle/0010_group_lifecycle.sql) | 群组软归档时间 | 仅新增可空 `archived_at`；现有群组默认仍为使用中 |
-| [`0014_group_time_axis.sql`](./drizzle/0014_group_time_axis.sql) | 群组自有时间轴（D1 / ADR 0001）：`start_date`、`week_count`、`timezone`、`schedule_snapshot` 四个可空列 + 历史群回填 | **待生产执行**（已在 PGlite 全迁移与回填演练通过）。纯增量：旧代码对新 schema 兼容；回填以「当前生效状态」为基线，不删除/覆盖任何用户数据 |
+| [`0014_group_time_axis.sql`](./drizzle/0014_group_time_axis.sql) | 群组自有时间轴（D1 / ADR 0001）：`start_date`、`week_count`、`timezone`、`schedule_snapshot` 四个可空列 + 历史群回填 | **2026-12-31 已在生产执行**：先备份 `openperiod-pre-migrate-20261231-131450-0014.dump` 并恢复到临时库预演通过，再以单事务执行并登记迁移记录（14 → 15）；回填 21 个群，与执行时旧代码的计算零差异。纯增量：旧代码对新 schema 兼容，但**新代码在旧 schema 上不可运行**（`/api/groups` 500），迁移必须先于部署；回填以「当前生效状态」为基线，不删除/覆盖任何用户数据 |
 
 `0010` 的完整 SQL 为：
 
@@ -153,7 +153,7 @@ node --env-file=.env scripts/apply-semester-config.mjs 2027-03-01 20 Asia/Shangh
 ## 备份与恢复运维基线（2026-10-18 建立）
 
 - **自动备份**：服务器 cron `30 3 * * * /opt/openperiod/backup-db.sh >> /var/log/openperiod-backup.log 2>&1`，每天 03:30 用 `pg_dump -Fc` 备份到 `/opt/openperiod/backups/`，保留最近 14 份；脚本以 postgres 容器自身的 `POSTGRES_USER/POSTGRES_DB` 取连接参数，不落盘任何口令。
-- **恢复演练**：2026-10-18 已把当日备份恢复到同容器临时库 `op_restore_drill_tmp`，核对 `users=38 / groups=13 / courses=91 / migrations=14` 与生产一致后删除临时库。今后每次调整备份链路应重做一次。
+- **恢复演练**：2026-10-18 已把当日备份恢复到同容器临时库 `op_restore_drill_tmp`，核对 `users=38 / groups=13 / courses=91 / migrations=14` 与生产一致后删除临时库。2026-12-31 执行 `0014` 前重做一次（`users=52 / groups=21 / courses=402 / migrations=14` 一致），并在该临时库上预演了迁移。今后每次调整备份链路应重做一次。
 - **恢复命令**（把 `<dump>` 换成备份文件名）：
   ```bash
   docker exec openperiod-postgres-1 sh -c 'createdb -U $POSTGRES_USER <目标库>'
