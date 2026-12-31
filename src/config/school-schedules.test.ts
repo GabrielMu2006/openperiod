@@ -44,19 +44,26 @@ describe("school-schedules", () => {
     for (const preset of listSchedulePresets()) expectValidPreset(preset);
   });
 
-  it("向导提交收录的中北大学、山东医药大学可按预设 id 命中，行数与审核通过的提交一致", () => {
+  it("向导提交收录的中北大学、山东医药大学、澳门科技大学可按预设 id 命中，行数与审核通过的提交一致", () => {
     // 管理页「完成迁移」要求 getScheduleById(id).id === id，再按节次号原样搬课：
-    // 两份已通过的提交分别是 9 节和 12 节，预设行数必须相同，否则越界节次会在共同空闲里被静默跳过
+    // 三份已通过的提交分别是 9、12、3 节，预设行数必须相同，否则越界节次会在共同空闲里被静默跳过
     expect(getScheduleById("nuc")).toMatchObject({ id: "nuc", school: "中北大学", kind: "period" });
     expect(getScheduleById("nuc").rows).toHaveLength(9);
     expect(getScheduleById("sdmu")).toMatchObject({ id: "sdmu", school: "山东医药大学", kind: "period" });
     expect(getScheduleById("sdmu").rows).toHaveLength(12);
+    expect(getScheduleById("must")).toMatchObject({ id: "must", school: "澳门科技大学", kind: "period" });
+    expect(getScheduleById("must").rows).toEqual([
+      { period: 1, start: "09:00", end: "11:50" },
+      { period: 2, start: "12:30", end: "15:20" },
+      { period: 3, start: "15:30", end: "18:20" },
+    ]);
   });
 
   it("按学校名称唯一对应预设；名称对不上或同名有多套作息时不自动对应", () => {
     // 管理页「学校候选」据此自动对应收录预设，项目所有者不必手填 id
     expect(findPresetBySchoolName("中北大学")?.id).toBe("nuc");
     expect(findPresetBySchoolName(" 山东医药大学 ")?.id).toBe("sdmu");
+    expect(findPresetBySchoolName("澳门科技大学")?.id).toBe("must");
     expect(findPresetBySchoolName("北京大学")).toBe(PKU_SCHEDULE);
     expect(findPresetBySchoolName("测试学校（候选）")).toBeNull();
     // 注册表里同名多套作息（夏/冬、校区）的学校必须退回手填，不能随便挑一套
